@@ -11,6 +11,28 @@
 // Thứ tự nạp: sau app-reports.js.
 // ============================================================================
 
+// Mã giao dịch (GD001...) đánh lại từ đầu mỗi tháng nên id KHÔNG duy nhất
+// khi nhìn xuyên tháng (tìm kiếm quét cả 12 tháng). Mọi thao tác sửa/xóa
+// phải khớp thêm ngày gốc mới chắc chắn đúng giao dịch, đúng tháng.
+function __normTxDate(d) {
+  const p = String(d || '').split('/');
+  if (p.length !== 3) return String(d || '');
+  return `${String(parseInt(p[0], 10)).padStart(2, '0')}/${String(parseInt(p[1], 10)).padStart(2, '0')}/${p[2]}`;
+}
+function __txMatches(item, id, date) {
+  if (!item || String(item.id) !== String(id)) return false;
+  if (!date) return true;
+  return __normTxDate(item.date) === __normTxDate(date);
+}
+// Vẽ lại kết quả tìm kiếm ngay cả khi modal đang đóng (vd xóa qua form sửa
+// mở từ tìm kiếm): DOM trong modal phải khớp cache, mở lại là thấy mới luôn,
+// không phải tải lại app. Chỉ vẽ khi đã từng chạy một lần tìm kiếm, tránh
+// hiện "Không tìm thấy" trước lần tìm đầu tiên.
+function __refreshSearchResultsUI() {
+  if (!window.__searchHasRun) return;
+  try { if (typeof displaySearchResults === 'function') displaySearchResults(); } catch (e) {}
+}
+
 // ---------------- TAB TỪ KHÓA ----------------
 window.loadKeywords = async function(isInit = false) {
     if(!isInit) showLoading(true, 'tab3');
@@ -183,6 +205,7 @@ window.openEditForm = async function(tx) {
   });
 
   document.getElementById('editTransactionId').value = tx.id;
+  document.getElementById('editTransactionId').dataset.date = tx.date || '';
   document.getElementById('editContent').value = tx.content;
   document.getElementById('editAmount').value = formatNumberWithCommas(tx.amount.toString());
   document.getElementById('editNote').value = tx.note || '';
@@ -303,9 +326,10 @@ async function submitTx(tx, opts) {
     } else {
         [cachedTransactions?.data, cachedChartData?.txs, cachedSearchResults].forEach(arr => {
             if (!arr) return;
-            const idx = arr.findIndex(i => String(i.id) === String(tx.id));
+            const idx = arr.findIndex(i => __txMatches(i, tx.id, tx.__origDate || tx.date));
             if (idx !== -1) arr[idx] = { ...arr[idx], ...fbTx };
         });
+        __refreshSearchResultsUI();
     }
 
     if (!quiet) {
@@ -319,7 +343,8 @@ async function submitTx(tx, opts) {
     if (tx.action === 'addTransaction') { notifyTelegram('add', fbTx); }
     else { notifyTelegram('update', fbTx); }
 
-    postToSheetWithRetry(tx).then(ok => {
+    const sheetTx = { ...tx }; delete sheetTx.__origDate;
+    postToSheetWithRetry(sheetTx).then(ok => {
         if (!ok && !quiet) {
             triggerHapticNotification('warning');
             showToast('Giao dịch đã lưu vào hệ thống, nhưng đồng bộ Google Sheet đang lỗi. Dữ liệu KHÔNG mất — vui lòng kiểm tra lại sau ít phút.', 'warning');
@@ -342,6 +367,11 @@ async function submitTx(tx, opts) {
 }
 
 window.deleteTransaction = function(id, opts = {}) {
+  // Xóa từ form sửa: form chỉ truyền id, ngày gốc nằm ở dataset lúc mở form.
+  if (!opts.date) {
+    const idEl = document.getElementById('editTransactionId');
+    if (idEl && String(idEl.value) === String(id) && idEl.dataset.date) opts = { ...opts, date: idEl.dataset.date };
+  }
   if (!opts.fromSearch) closeEditForm();
   triggerHaptic('medium'); 
   
@@ -351,9 +381,13 @@ window.deleteTransaction = function(id, opts = {}) {
     'Xóa',
     async () => {
       let tx = null;
-      if (cachedTransactions?.data) tx = cachedTransactions.data.find(i => String(i.id) === String(id));
-      if (!tx && cachedSearchResults) tx = cachedSearchResults.find(i => String(i.id) === String(id));
-      if (!tx && cachedChartData?.txs) tx = cachedChartData.txs.find(i => String(i.id) === String(id));
+      const pools = opts.fromSearch
+        ? [cachedSearchResults, cachedTransactions?.data, cachedChartData?.txs]
+        : [cachedTransactions?.data, cachedSearchResults, cachedChartData?.txs];
+      for (const pool of pools) {
+        if (tx || !pool) continue;
+        tx = pool.find(i => __txMatches(i, id, opts.date));
+      }
 
       if (!tx || !tx.date || String(tx.date).split('/').length !== 3) {
         triggerHapticNotification('error');
@@ -369,17 +403,13 @@ window.deleteTransaction = function(id, opts = {}) {
 
         [cachedTransactions?.data, cachedChartData?.txs, cachedSearchResults].forEach(arr => {
             if (!arr) return;
-            const idx = arr.findIndex(i => String(i.id) === String(id));
+            const idx = arr.findIndex(i => __txMatches(i, id, tx.date));
             if (idx !== -1) arr.splice(idx, 1);
         });
 
-        const searchModalEl = document.getElementById('searchModal');
-        const searchOpen = opts.fromSearch || (searchModalEl && searchModalEl.classList.contains('show'));
-        if (searchOpen) {
-          const totalPages = Math.max(1, Math.ceil((cachedSearchResults?.length || 0) / itemsPerPage));
-          if (currentPageSearch > totalPages) currentPageSearch = totalPages;
-          displaySearchResults();
-        }
+        // Luôn vẽ lại kết quả tìm kiếm, kể cả khi modal đang đóng (xóa qua
+        // form sửa): mở lại tìm kiếm là thấy đã mất thẻ, không cần tải lại.
+        __refreshSearchResultsUI();
 
         triggerHapticNotification('success');
         showToast("Đã xóa giao dịch!", "success");

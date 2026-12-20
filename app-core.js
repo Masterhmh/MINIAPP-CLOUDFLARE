@@ -665,8 +665,8 @@ function renderTxCard(item, stt) {
         + `<div class="tx-right-col">`
         +   `<div class="tx-amount ${tCls}"><span>${isInc ? '+' : '−'}</span>${amtObj.val}<span>${amtObj.unit}</span></div>`
         +   `<div class="tx-actions">`
-        +     `<button class="tx-btn edit-btn" data-id="${escapeHTML(item.id)}" title="Sửa"><i class="fas fa-pen"></i></button>`
-        +     `<button class="tx-btn delete-btn" data-id="${escapeHTML(item.id)}" title="Xóa"><i class="fas fa-trash"></i></button>`
+        +     `<button class="tx-btn edit-btn" data-id="${escapeHTML(item.id)}" data-date="${escapeHTML(item.date || '')}" title="Sửa"><i class="fas fa-pen"></i></button>`
+        +     `<button class="tx-btn delete-btn" data-id="${escapeHTML(item.id)}" data-date="${escapeHTML(item.date || '')}" title="Xóa"><i class="fas fa-trash"></i></button>`
         +   `</div>`
         + `</div>`;
 }

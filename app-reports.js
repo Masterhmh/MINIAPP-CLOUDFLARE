@@ -166,8 +166,8 @@ function displayTransactions() {
   document.getElementById('nextPage').disabled = currentPageTab1 === tPages;
   document.getElementById('prevPage').onclick = () => { triggerHaptic('light'); if(currentPageTab1 > 1) { currentPageTab1--; displayTransactions(); scrollPager('pagination'); } };
   document.getElementById('nextPage').onclick = () => { triggerHaptic('light'); if(currentPageTab1 < tPages) { currentPageTab1++; displayTransactions(); scrollPager('pagination'); } };
-  document.querySelectorAll('#transactionsContainer .edit-btn').forEach(btn => btn.onclick = () => openEditForm(data.find(i => String(i.id) === btn.getAttribute('data-id'))));
-  document.querySelectorAll('#transactionsContainer .delete-btn').forEach(btn => btn.onclick = () => deleteTransaction(btn.getAttribute('data-id')));
+  document.querySelectorAll('#transactionsContainer .edit-btn').forEach(btn => btn.onclick = () => openEditForm(data.find(i => String(i.id) === btn.getAttribute('data-id') && String(i.date || '') === btn.getAttribute('data-date'))));
+  document.querySelectorAll('#transactionsContainer .delete-btn').forEach(btn => btn.onclick = () => deleteTransaction(btn.getAttribute('data-id'), { date: btn.getAttribute('data-date') }));
 }
 
 // ---------------- CÁC BÁO CÁO ----------------
@@ -926,8 +926,8 @@ function displayDetailTransactionsList(txs) {
     card.innerHTML = renderTxCard(item, stt); list.appendChild(card); 
   });
   document.getElementById('pageInfoDetail').textContent = `${currentPageCategory} / ${tPages}`; document.getElementById('prevPageDetail').disabled = currentPageCategory === 1; document.getElementById('nextPageDetail').disabled = currentPageCategory === tPages; document.getElementById('prevPageDetail').onclick = () => { triggerHaptic('light'); if(currentPageCategory > 1) { currentPageCategory--; displayDetailTransactionsList(txs); scrollPager('paginationDetail'); } }; document.getElementById('nextPageDetail').onclick = () => { triggerHaptic('light'); if(currentPageCategory < tPages) { currentPageCategory++; displayDetailTransactionsList(txs); scrollPager('paginationDetail'); } };
-  document.querySelectorAll('#detailTransactionsContainer .edit-btn').forEach(btn => btn.onclick = () => { closeDetailModal(); setTimeout(() => openEditForm(txs.find(i => String(i.id) === btn.getAttribute('data-id'))), 350); }); 
-  document.querySelectorAll('#detailTransactionsContainer .delete-btn').forEach(btn => btn.onclick = () => { closeDetailModal(); setTimeout(() => deleteTransaction(btn.getAttribute('data-id')), 350); });
+  document.querySelectorAll('#detailTransactionsContainer .edit-btn').forEach(btn => btn.onclick = () => { closeDetailModal(); setTimeout(() => openEditForm(txs.find(i => String(i.id) === btn.getAttribute('data-id') && String(i.date || '') === btn.getAttribute('data-date'))), 350); }); 
+  document.querySelectorAll('#detailTransactionsContainer .delete-btn').forEach(btn => btn.onclick = () => { closeDetailModal(); setTimeout(() => deleteTransaction(btn.getAttribute('data-id'), { date: btn.getAttribute('data-date') }), 350); });
 }
 
 // ============================================================================
@@ -1077,7 +1077,12 @@ function updateTimeNavUI() {
 }
 
 // ---------------- TÌM KIẾM MODAL ----------------
-window.openSearchModal = function() { triggerHaptic('light'); document.getElementById('modalOverlay').classList.add('show'); setTimeout(() => document.getElementById('searchModal').classList.add('show'), 10); };
+window.openSearchModal = function() { triggerHaptic('light');
+  // Đã từng tìm kiếm thì vẽ lại kết quả từ cache trước khi mở: giao dịch vừa
+  // sửa/xóa ở nơi khác (vd bấm thẻ trong tìm kiếm -> form sửa -> xóa) đã được
+  // cập nhật trong cachedSearchResults nhưng DOM cũ còn nguyên nếu không vẽ lại.
+  try { if (window.__searchHasRun) displaySearchResults(); } catch (e) {}
+  document.getElementById('modalOverlay').classList.add('show'); setTimeout(() => document.getElementById('searchModal').classList.add('show'), 10); };
 window.closeSearchModal = function() { triggerHaptic('light'); document.getElementById('searchModal').classList.remove('show'); setTimeout(() => document.getElementById('modalOverlay').classList.remove('show'), 300); // PERSONAL ROUND 2 (như production R20-2): đóng modal Tìm kiếm -> nav highlight quay về tab đang hiển thị
   try { if (typeof window.__syncNavToActiveTab === 'function') window.__syncNavToActiveTab(); } catch (e) {} };
 
@@ -1085,15 +1090,17 @@ function displaySearchResults() {
     const list = document.getElementById('searchResultsContainer'); list.innerHTML=''; const data = cachedSearchResults;
     if(!data || data.length === 0) { document.getElementById('placeholderSearch').style.display = 'block'; document.getElementById('paginationSearch').style.display = 'none'; return; }
     document.getElementById('placeholderSearch').style.display = 'none'; document.getElementById('paginationSearch').style.display = 'flex';
-    const tPages = Math.ceil(data.length / itemsPerPage); const pData = data.slice((currentPageSearch - 1) * itemsPerPage, currentPageSearch * itemsPerPage);
+    const tPages = Math.ceil(data.length / itemsPerPage);
+    if (currentPageSearch > tPages) currentPageSearch = tPages;
+    if (currentPageSearch < 1) currentPageSearch = 1; const pData = data.slice((currentPageSearch - 1) * itemsPerPage, currentPageSearch * itemsPerPage);
     pData.forEach((item, index) => { 
         const tCls = item.type==='Thu nhập'?'income':'expense'; const stt = (currentPageSearch - 1) * itemsPerPage + index + 1; 
         const card = document.createElement('div'); card.className = `tx-card ${tCls}`; 
         card.innerHTML = renderTxCard(item, stt); list.appendChild(card); 
     });
     document.getElementById('pageInfoSearch').textContent = `${currentPageSearch} / ${tPages}`; document.getElementById('prevPageSearch').disabled = currentPageSearch === 1; document.getElementById('nextPageSearch').disabled = currentPageSearch === tPages; document.getElementById('prevPageSearch').onclick = () => { triggerHaptic('light'); if(currentPageSearch > 1) { currentPageSearch--; displaySearchResults(); scrollPager('paginationSearch'); } }; document.getElementById('nextPageSearch').onclick = () => { triggerHaptic('light'); if(currentPageSearch < tPages) { currentPageSearch++; displaySearchResults(); scrollPager('paginationSearch'); } };
-    document.querySelectorAll('#searchResultsContainer .edit-btn').forEach(btn => btn.onclick = () => { closeSearchModal(); setTimeout(() => openEditForm(data.find(i => String(i.id) === btn.getAttribute('data-id'))), 350); }); 
-    document.querySelectorAll('#searchResultsContainer .delete-btn').forEach(btn => btn.onclick = () => deleteTransaction(btn.getAttribute('data-id'), { fromSearch: true }));
+    document.querySelectorAll('#searchResultsContainer .edit-btn').forEach(btn => btn.onclick = () => { closeSearchModal(); setTimeout(() => openEditForm(data.find(i => String(i.id) === btn.getAttribute('data-id') && String(i.date || '') === btn.getAttribute('data-date'))), 350); }); 
+    document.querySelectorAll('#searchResultsContainer .delete-btn').forEach(btn => btn.onclick = () => deleteTransaction(btn.getAttribute('data-id'), { fromSearch: true, date: btn.getAttribute('data-date') }));
 }
 // ============================================================================
 // (personal-port) G6 DONUT PANEL + INSIGHT STRIP — port từ production.

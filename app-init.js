@@ -343,7 +343,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (terms.every(term => content.indexOf(term) !== -1 || note.indexOf(term) !== -1)) txs.push(t);
         }); });
       }
-      txs.sort((a,b) => b.id.localeCompare(a.id)); cachedSearchResults = txs; currentPageSearch = 1; displaySearchResults();
+      txs.sort((a,b) => b.id.localeCompare(a.id)); cachedSearchResults = txs; currentPageSearch = 1; window.__searchHasRun = true; displaySearchResults();
     } catch(e) { showToast(e.message, 'error'); } finally { showLoading(false, 'tab3'); }
   };
   
@@ -402,7 +402,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('editForm').onsubmit = async function(e) {
     e.preventDefault();
     const [y,m,d] = document.getElementById('editDate').value.split('-');
-    const tx = { id: document.getElementById('editTransactionId').value, content: document.getElementById('editContent').value, amount: parseNumber(document.getElementById('editAmount').value), type: document.getElementById('editType').value, category: document.getElementById('editCategory').value, note: document.getElementById('editNote').value, date: `${d}/${m}/${y}`, month: m, action: 'updateTransaction', sheetId };
+    const tx = { id: document.getElementById('editTransactionId').value, __origDate: document.getElementById('editTransactionId').dataset.date || '', content: document.getElementById('editContent').value, amount: parseNumber(document.getElementById('editAmount').value), type: document.getElementById('editType').value, category: document.getElementById('editCategory').value, note: document.getElementById('editNote').value, date: `${d}/${m}/${y}`, month: m, action: 'updateTransaction', sheetId };
     const ok = await submitTx(tx);
     if (ok) closeEditForm();
   };
