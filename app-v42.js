@@ -318,24 +318,30 @@
     window.addEventListener('offline', renderSync);
   }
 
-  // ---------- NGÂN SÁCH: ô nhập không bị bàn phím che / trang nhảy ----------
+  // ---------- NGÂN SÁCH: giữ nguyên vị trí, chỉ hiện bàn phím ----------
+  // v48 (Hùng chốt): bấm ô nhập tiền thì trang đứng yên, chỉ bàn phím số
+  // hiện lên. Chỉ khi ô thật sự bị bàn phím che (đáy ô vượt đáy vùng
+  // nhìn thấy) hoặc chui dưới header dính mới cuộn TỐI THIỂU vừa đủ
+  // thấy ô — không đưa ô sát header như v47.
   function scrollFieldIntoView(el) {
     var page = el.closest ? el.closest('.fullscreen-page') : null;
     var doScroll = function () {
-      // v47: cuộn thủ công — đặt ô nhập ngay dưới header dính CÀI ĐẶT,
-      // không dùng block:'center' (bàn phím thu viewport làm ô chui
-      // dưới header). Cả hàng ngân sách (danh mục + trần) hiện đầy đủ.
       try {
         var header = page ? page.querySelector('.fs-header') : null;
         var headerBottom = header ? header.getBoundingClientRect().bottom : 0;
-        var row = el.closest ? (el.closest('.settings-row-col') || el) : el;
-        var rect = (row === el ? el : el).getBoundingClientRect();
-        var delta = rect.top - (headerBottom + 14);
+        var vv = window.visualViewport;
+        var viewBottom = vv ? (vv.offsetTop + vv.height) : window.innerHeight;
+        var rect = el.getBoundingClientRect();
+        var delta = 0;
+        if (rect.bottom > viewBottom - 12) delta = rect.bottom - (viewBottom - 12);
+        else if (rect.top < headerBottom + 8) delta = rect.top - (headerBottom + 8);
+        if (!delta) return; // ô đã nhìn thấy: giữ nguyên vị trí trang
         if (page) page.scrollBy({ top: delta, behavior: 'smooth' });
         else window.scrollBy({ top: delta, behavior: 'smooth' });
-      } catch (e) { try { el.scrollIntoView({ block: 'start' }); } catch (e2) {} }
+      } catch (e) {}
     };
-    setTimeout(doScroll, 320); setTimeout(doScroll, 650);
+    // Chờ bàn phím hiện xong mới xét; ô đã thấy thì không cuộn gì cả.
+    setTimeout(doScroll, 350);
     if (window.visualViewport && !el.__vvBound) {
       el.__vvBound = true;
       window.visualViewport.addEventListener('resize', function () {

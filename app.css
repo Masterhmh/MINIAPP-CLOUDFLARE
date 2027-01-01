@@ -3073,6 +3073,6 @@ body.hmh-fs.hmh-on-tab1:not(.fullscreen-open) #tab1 .hero-card .hero-avatar {
 .v42-swipe-wrap .v42-swipe-btn{opacity:0;transform:translate3d(0,0,0) scale(.55);transition:none;will-change:opacity,transform}
 .v42-swipe-wrap.v42-swipe-open .v42-swipe-btn{opacity:1}
 
-/* v47: ô nhập Cài đặt không bị header dính che khi bàn phím hiện */
-#settingsPage{scroll-padding-top:96px}
-#settingsPage input,#settingsPage select,#settingsPage textarea{scroll-margin-top:96px}
+/* v48: bấm ô nhập giữ nguyên vị trí trang, chỉ hiện bàn phím.
+   Bỏ scroll-padding/margin v47 vì nó khiến trình duyệt tự cuộn ô
+   sát header khi focus. JS chỉ cuộn tối thiểu khi ô bị bàn phím che. */
