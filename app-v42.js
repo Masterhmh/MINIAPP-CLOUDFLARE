@@ -366,8 +366,31 @@
       el.addEventListener('focus', function () { scrollFieldIntoView(el); });
     });
   }
+
+  // ---------- v51: CÀI ĐẶT THU GỌN 3 MỤC, NHỚ MỤC ĐANG MỞ ----------
+  function initSettingsGroups() {
+    var KEY = 'hmh_settings_groups_v51';
+    var state = {};
+    try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+    document.querySelectorAll('#settingsPage .v51-group-toggle').forEach(function (btn) {
+      var name = btn.getAttribute('data-v51-group');
+      var card = document.querySelector('#settingsPage .v51-group-card[data-v51-card="' + name + '"]');
+      if (!card) return;
+      function apply(open) {
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        card.classList.toggle('v51-closed', !open);
+      }
+      apply(state[name] !== false);
+      btn.addEventListener('click', function () {
+        var open = btn.getAttribute('aria-expanded') !== 'true';
+        apply(open);
+        state[name] = open;
+        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      });
+    });
+  }
   function init() {
-    initExport(); initCardSwipe(); initSyncPill(); initBudgetField();
+    initExport(); initCardSwipe(); initSyncPill(); initBudgetField(); initSettingsGroups();
     document.addEventListener('contextmenu', function (e) {
       if (e.target && e.target.closest && e.target.closest('.tx-card')) e.preventDefault();
     });

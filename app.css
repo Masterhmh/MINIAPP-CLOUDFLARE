@@ -3085,3 +3085,11 @@ body.hmh-fs.hmh-on-tab1:not(.fullscreen-open) #tab1 .hero-card .hero-avatar {
 #tab1 .v42-sync-pill{margin:0;flex:0 0 auto;background:#E9F9F1;border-color:#BFE9D4;color:#087F52;backdrop-filter:none;-webkit-backdrop-filter:none}
 #tab1 .v42-sync-pill.is-busy{background:#FFF6E0;border-color:#F5DFAC;color:#92600A}
 #tab1 .v42-sync-pill.is-wait{background:#FDECEC;border-color:#F6C6C6;color:#B42318}
+
+/* v51: Cài đặt thu gọn 3 mục (Hùng duyệt 01/01/2027) */
+#settingsPage .v51-group-toggle{width:100%;background:none;border:0;padding:10px 16px 10px 16px;margin:14px 0 2px;justify-content:space-between;cursor:pointer;font:inherit;text-align:left;-webkit-tap-highlight-color:transparent}
+#settingsPage .v51-group-toggle:active{opacity:.55}
+#settingsPage .v51-chevron{font-size:.8rem;color:var(--text-3,#8A8A93);transition:transform .25s ease}
+#settingsPage .v51-group-toggle[aria-expanded="false"] .v51-chevron{transform:rotate(-90deg)}
+#settingsPage .v51-group-card{overflow:hidden;max-height:1200px;opacity:1;transition:max-height .3s ease,opacity .22s ease,margin-bottom .3s ease,padding .3s ease}
+#settingsPage .v51-group-card.v51-closed{max-height:0;opacity:0;margin-bottom:0;padding-top:0;padding-bottom:0;border-width:0;pointer-events:none}
