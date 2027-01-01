@@ -1059,17 +1059,47 @@
       if (out) out.textContent = 'Chưa đối chiếu được lúc này. Anh thử lại sau ít phút.';
     }
   }
+  var reconcileFixing = false;
   function fixReconcile() {
-    if (!lastReconcile || !lastReconcile.diff.missingInSheet.length) return;
+    if (reconcileFixing || !lastReconcile || !lastReconcile.diff.missingInSheet.length) return;
     var missing = lastReconcile.diff.missingInSheet;
+    var year = lastReconcile.year;
     var doFix = async function () {
+      if (reconcileFixing) return;
+      reconcileFixing = true;
+      var fixBtn = document.getElementById('reconcileFixBtn');
+      var recBtn = document.getElementById('reconcileBtn');
+      var yearSel = document.getElementById('reconcileYear');
+      var out = document.getElementById('reconcileResult');
+      var fixBtnHtml = fixBtn ? fixBtn.innerHTML : '';
+      if (fixBtn) { fixBtn.disabled = true; fixBtn.style.display = ''; }
+      if (recBtn) recBtn.disabled = true;
+      if (yearSel) yearSel.disabled = true;
+      var overlay = document.createElement('div');
+      overlay.className = 'reconcile-progress-overlay';
+      overlay.innerHTML = '<div class="reconcile-progress-modal" role="status" aria-live="polite">' +
+        '<div class="reconcile-spinner"></div>' +
+        '<h3 class="reconcile-progress-title">Đang bù giao dịch lên Sheet</h3>' +
+        '<p class="reconcile-progress-text" id="reconcileProgressText">Đang bù 0/' + missing.length + ' giao dịch...</p>' +
+        '<div class="reconcile-progress-track"><div class="reconcile-progress-bar" id="reconcileProgressBar"></div></div></div>';
+      document.body.appendChild(overlay);
+      var setProgress = function (done) {
+        var txt = 'Đang bù ' + done + '/' + missing.length + ' giao dịch...';
+        var el = document.getElementById('reconcileProgressText');
+        var bar = document.getElementById('reconcileProgressBar');
+        if (el) el.textContent = txt;
+        if (bar) bar.style.width = Math.round(done / missing.length * 100) + '%';
+        if (fixBtn) fixBtn.innerHTML = '<span class="btn-spinner"></span>' + txt;
+        if (out) out.textContent = txt + ' Anh giữ nguyên màn hình này, đừng bấm lại.';
+      };
+      setProgress(0);
       var ok = 0, fail = 0;
       for (var i = 0; i < missing.length; i++) {
         var t = missing[i];
         var payload = {
           action: 'addTransaction', id: t.id, date: t.date, type: t.type,
           category: t.category, content: t.content, amount: t.amount,
-          note: t.note || '', sheetId: sheetIdForYear(lastReconcile.year)
+          note: t.note || '', sheetId: sheetIdForYear(year)
         };
         var done = false;
         try {
@@ -1077,7 +1107,13 @@
           else if (typeof postToSheetWithRetry === 'function') done = await postToSheetWithRetry(payload);
         } catch (e) { done = false; }
         if (done) ok++; else fail++;
+        setProgress(i + 1);
       }
+      overlay.remove();
+      reconcileFixing = false;
+      if (fixBtn) { fixBtn.disabled = false; fixBtn.innerHTML = fixBtnHtml; }
+      if (recBtn) recBtn.disabled = false;
+      if (yearSel) yearSel.disabled = false;
       toast('Đã bù ' + ok + '/' + missing.length + ' giao dịch lên Sheet' +
         (fail ? (' — ' + fail + ' giao dịch chưa bù được, thử lại sau') : ''), fail ? 'warning' : 'success');
       runReconcile();
