@@ -928,10 +928,18 @@
   }
 
   // ---------------- 8) ĐỐI CHIẾU MINIAPP ↔ SHEET ----------------
-  // Action đọc giao dịch KHÔNG có trong code repo (đã rà: getKeywords,
-  // getCategories, backupTelegram + các action ghi). Thử đúng 1 ứng viên
-  // 'getTransactions' và chỉ tin khi dữ liệu đúng hình dạng giao dịch;
-  // không đạt -> báo điểm chặn + đặc tả action GAS cần bổ sung.
+  // Apps Script (deploy v32, 01/01/2027) có action getTransactions trong
+  // doPost — PHẢI gọi POST, gọi GET sẽ lỗi vì GAS không có doGet.
+  // Mỗi năm một spreadsheet riêng: sheetId trong URL là của năm hiện tại,
+  // đối chiếu năm khác phải dùng đúng sheetId của năm đó.
+  var SHEET_ID_BY_YEAR = {
+    2025: '16ZqGb_MaOToAtYwTIAjg07hWPa-byeMSPpbCea39Fk4',
+    2026: '1UYDsSbfG3ImJE5_R2kZz1w9qLTGBS9LFwJhVsjw-A8U',
+    2027: '1HyoHb20mnxW4aJzKKYpWg2LzH3NtUGNTFJgexaVn_I0'
+  };
+  function sheetIdForYear(year) {
+    return SHEET_ID_BY_YEAR[year] || sheetId;
+  }
   function normalizeSheetTxs(raw) {
     var arr = null;
     if (Array.isArray(raw)) arr = raw;
@@ -989,22 +997,36 @@
     if (out) out.textContent = 'Đang đọc dữ liệu Sheet năm ' + year + '...';
     var sheetTxs = null, probeError = '';
     try {
-      var url = proxyUrl + encodeURIComponent(apiUrl + '?action=getTransactions&sheetId=' +
-        encodeURIComponent(sheetId) + '&year=' + year);
-      var res = await fetch(url);
-      var raw = await res.json();
-      sheetTxs = normalizeSheetTxs(raw);
-      if (!sheetTxs) probeError = 'Apps Script không trả danh sách giao dịch (action getTransactions chưa có hoặc trả sai định dạng).';
+      var res = await fetch(proxyUrl + encodeURIComponent(apiUrl), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'getTransactions', year: year, sheetId: sheetIdForYear(year)
+        })
+      });
+      var rawText = await res.text();
+      var raw = null;
+      try { raw = JSON.parse(rawText); } catch (e) { /* raw giữ null */ }
+      if (!res.ok) {
+        probeError = 'Apps Script trả lỗi HTTP ' + res.status + '.';
+      } else if (!raw) {
+        probeError = 'Apps Script trả về không phải JSON.';
+      } else if (raw.success === false) {
+        probeError = 'Apps Script báo lỗi: ' + (raw.error || 'không rõ nguyên nhân') + '.';
+      } else {
+        sheetTxs = normalizeSheetTxs(raw);
+        if (!sheetTxs) probeError = 'Apps Script trả dữ liệu sai định dạng giao dịch.';
+      }
     } catch (e) {
       probeError = 'Không gọi được Apps Script: ' + (e && e.message ? e.message : e);
     }
     if (!sheetTxs) {
       if (out) {
         var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-        out.innerHTML = '<div class="v42-reconcile-msg">Chưa đối chiếu được: Apps Script chưa có chức năng đọc giao dịch từ Sheet (getTransactions). Đồng bộ ghi giao dịch vẫn bình thường.</div>' +
+        out.innerHTML = '<div class="v42-reconcile-msg">Chưa đối chiếu được lúc này. Đồng bộ ghi giao dịch vẫn bình thường, anh thử lại sau ít phút.</div>' +
           '<details class="v42-reconcile-details"><summary>Chi tiết kỹ thuật</summary><div>' +
-          esc(probeError) + '\nCần bổ sung ở Apps Script: GET ?action=getTransactions&sheetId=...&year=' + year +
-          ' trả JSON mảng [{id, date:"dd/mm/yyyy", type, category, content, amount, note}].' +
+          esc(probeError) + '\nĐã gọi POST action=getTransactions, year=' + year +
+          ', sheetId=' + sheetIdForYear(year) + '.' +
           '</div></details>';
       }
       return;
@@ -1047,7 +1069,7 @@
         var payload = {
           action: 'addTransaction', id: t.id, date: t.date, type: t.type,
           category: t.category, content: t.content, amount: t.amount,
-          note: t.note || '', sheetId: sheetId
+          note: t.note || '', sheetId: sheetIdForYear(lastReconcile.year)
         };
         var done = false;
         try {
