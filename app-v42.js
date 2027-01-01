@@ -68,15 +68,26 @@
   var swipe = null;
   var openWrap = null;
 
-  function setCardX(card, x, animate) {
-    card.style.transition = animate ? 'transform .42s cubic-bezier(.22,1,.36,1)' : 'none';
-    card.style.transform = x ? 'translateX(' + x + 'px)' : '';
-    var wrap = card.parentElement;
-    if (wrap && wrap.classList.contains('v42-swipe-wrap')) {
-      var prog = Math.max(0, Math.min(1, -x / -OPEN_X));
-      wrap.style.setProperty('--swipe-p', prog.toFixed(3));
-      wrap.classList.toggle('v42-swipe-open', x < -8);
+  function setBtnProg(wrap, x) {
+    if (!wrap || !wrap.__btns) return;
+    var p = Math.max(0, Math.min(1, -x / -OPEN_X));
+    if (Math.abs(p - (wrap.__p || 0)) < 0.01 && p !== 0 && p !== 1) return;
+    wrap.__p = p;
+    var sc = 'translate3d(0,0,0) scale(' + (0.55 + 0.45 * p).toFixed(3) + ')';
+    for (var i = 0; i < wrap.__btns.length; i++) {
+      wrap.__btns[i].style.opacity = p.toFixed(3);
+      wrap.__btns[i].style.transform = sc;
     }
+  }
+  function setCardX(card, x, animate) {
+    // v46: chỉ ghi transform khi kéo (GPU), không đụng class/CSS-var mỗi
+    // touchmove — var trên wrap làm invalid cả subtree, gây khựng.
+    if (animate) card.style.transition = 'transform .38s cubic-bezier(.22,1,.36,1)';
+    // !important để thắng .tx-card:active{transform:scale(.99)!important}
+    if (x) card.style.setProperty('transform', 'translate3d(' + x + 'px,0,0)', 'important');
+    else card.style.removeProperty('transform');
+    var wrap = card.parentElement;
+    if (wrap && wrap.classList.contains('v42-swipe-wrap')) setBtnProg(wrap, x);
   }
   function openSwipeWrap(wrap, card) {
     if (openWrap && openWrap !== wrap) closeSwipe(true);
@@ -109,6 +120,7 @@
       '<button type="button" class="v42-swipe-btn v42-swipe-edit" aria-label="Sửa giao dịch" title="Sửa"><i class="fas fa-pen"></i></button>' +
       '<button type="button" class="v42-swipe-btn v42-swipe-del" aria-label="Xoá giao dịch" title="Xoá"><i class="fas fa-trash"></i></button>';
     wrap.insertBefore(actions, card); // nút nằm dưới thẻ, lộ ra khi thẻ trượt trái
+    wrap.__btns = actions.querySelectorAll('.v42-swipe-btn'); wrap.__p = 0;
     function fire(sel) {
       return function (e) {
         e.stopPropagation(); e.preventDefault();
@@ -179,8 +191,10 @@
         swipe = null; return;
       }
       if (openWrap && !openWrap.contains(card)) closeSwipe(true);
+      // v46: bọc thẻ ngay lúc chạm xuống, không chèn DOM giữa lúc đang kéo
+      var preWrap = wrapCard(card);
       swipe = {
-        card: card, wrap: null,
+        card: card, wrap: preWrap, raf: 0, pendingX: null, dir: 0,
         startX: e.touches[0].clientX, startY: e.touches[0].clientY,
         x: 0, engaged: false, longPressed: false,
         lastX: e.touches[0].clientX, lastT: Date.now(), vx: 0,
@@ -196,25 +210,42 @@
 
     document.addEventListener('touchmove', function (e) {
       if (!swipe || e.touches.length !== 1) return;
-      var dx = e.touches[0].clientX - swipe.startX;
-      var dy = e.touches[0].clientY - swipe.startY;
+      var cx = e.touches[0].clientX, cy = e.touches[0].clientY;
+      var dx = cx - swipe.startX, dy = cy - swipe.startY;
       var nowT = Date.now();
-      if (nowT > swipe.lastT) swipe.vx = (e.touches[0].clientX - swipe.lastX) / (nowT - swipe.lastT);
-      swipe.lastX = e.touches[0].clientX; swipe.lastT = nowT;
+      if (nowT > swipe.lastT) {
+        var v = (cx - swipe.lastX) / (nowT - swipe.lastT);
+        swipe.vx = swipe.vx * 0.6 + v * 0.4; // làm mượt vận tốc, tránh snap giật
+      }
+      swipe.lastX = cx; swipe.lastT = nowT;
       if (Math.abs(dx) > 8 || Math.abs(dy) > 8) clearTimeout(swipe.longTimer);
       if (swipe.longPressed) return;
       if (!swipe.engaged) {
-        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.4) return; // cuộn dọc
-        if (dx > 0 && !swipe.wasOpen) { clearTimeout(swipe.longTimer); swipe = null; return; }
-        swipe.engaged = true;
-        swipe.wrap = wrapCard(swipe.card);
+        if (swipe.dir === 2) return; // đã khoá cuộn dọc
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (Math.abs(dy) > Math.abs(dx) * 1.2) { swipe.dir = 2; return; }
+        if (Math.abs(dx) < 6) return;
+        if (dx > 0 && !swipe.wasOpen) { clearTimeout(swipe.longTimer); swipe.dir = 2; return; }
+        swipe.engaged = true; swipe.dir = 1;
+        swipe.card.style.transition = 'none';
+        swipe.card.classList.add('v46-dragging');
+        // Bù quãng ngưỡng 6px để thẻ không nhảy một nhịp khi bắt đầu kéo
+        swipe.startX += dx > 0 ? 6 : -6;
+        dx = cx - swipe.startX;
       }
+      if (e.cancelable) e.preventDefault(); // khoá cuộn dọc/chuyển tab khi đã kéo ngang
       var base = swipe.wasOpen ? OPEN_X : 0;
       var raw = base + dx;
-      // Cao su iOS: kéo quá mốc thì kháng dần, không cứng đơ
       swipe.x = raw < OPEN_X ? OPEN_X + (raw - OPEN_X) * 0.35 : Math.min(0, raw);
-      setCardX(swipe.card, swipe.x, false);
-    }, { passive: true, capture: true });
+      swipe.pendingX = swipe.x;
+      if (!swipe.raf) {
+        var sRef2 = swipe;
+        swipe.raf = requestAnimationFrame(function () {
+          sRef2.raf = 0;
+          if (sRef2.pendingX !== null) { setCardX(sRef2.card, sRef2.pendingX, false); sRef2.pendingX = null; }
+        });
+      }
+    }, { passive: false, capture: true });
 
     function endSwipe(e) {
       if (!swipe) return;
@@ -222,11 +253,13 @@
       clearTimeout(s.longTimer);
       if (s.longPressed) { if (e && e.stopPropagation) e.stopPropagation(); return; }
       if (!s.engaged) return;
+      if (s.raf) cancelAnimationFrame(s.raf);
+      s.card.classList.remove('v46-dragging');
       if (e && e.stopPropagation) e.stopPropagation(); // không chuyển tab
       // Snap theo vị trí + vận tốc ngón tay như iOS
       var open = s.vx < -0.35 ? true : (s.vx > 0.35 ? false : s.x < OPEN_X * 0.42);
       setCardX(s.card, open ? OPEN_X : 0, true);
-      if (s.wrap) s.wrap.classList.toggle('v42-swipe-open', open);
+      if (s.wrap) { s.wrap.classList.toggle('v42-swipe-open', open); setBtnProg(s.wrap, open ? OPEN_X : 0); }
       openWrap = open ? s.wrap : null;
       if (open) haptic('light');
       s.card.dataset.v42SwipedAt = String(Date.now());

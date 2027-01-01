@@ -3061,3 +3061,14 @@ body.hmh-fs.hmh-on-tab1:not(.fullscreen-open) #tab1 .hero-card .hero-avatar {
 .v45-ctx-item:active{background:rgba(120,120,128,.16)}
 .v45-ctx-item.is-danger{color:#FF3B30}
 .v45-ctx-sep{height:1px;background:rgba(60,60,67,.16);margin:0 0 0 58px}
+
+/* v46: vuốt ngang hết khựng.
+   Thủ phạm: .tx-card:active{transform:scale(.99)!important} ghi đè
+   transform inline trong lúc ngón tay còn chạm -> thẻ đứng yên rồi
+   nhảy khi thả. Thẻ trong wrap vuốt bỏ hiệu ứng nhấn + transition all. */
+.tx-card{touch-action:pan-y}
+.v42-swipe-wrap>.tx-card{transition:none;will-change:auto}
+.v42-swipe-wrap>.tx-card:active{transform:none}
+.v42-swipe-wrap>.tx-card.v46-dragging{will-change:transform;box-shadow:0 4px 14px rgba(124,58,237,.05) !important}
+.v42-swipe-wrap .v42-swipe-btn{opacity:0;transform:translate3d(0,0,0) scale(.55);transition:none;will-change:opacity,transform}
+.v42-swipe-wrap.v42-swipe-open .v42-swipe-btn{opacity:1}
