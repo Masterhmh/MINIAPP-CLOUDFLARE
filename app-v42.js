@@ -399,3 +399,35 @@
   else document.addEventListener('DOMContentLoaded', init);
   window.__v42Test = { openExportSheet: openExportSheet, wrapCard: wrapCard, OPEN_X: OPEN_X, renderSync: renderSync, openContextMenu: openContextMenu, closeContextMenu: closeContextMenu };
 })();
+
+/* v55: sparkline hero tu giao dich that trong ngay (cong don chi tieu) */
+(function () {
+  function draw() {
+    var svg = document.getElementById('v55Spark');
+    var box = document.getElementById('transactionsContainer');
+    if (!svg || !box) return;
+    var vals = [];
+    box.querySelectorAll('.tx-amount').forEach(function (el) {
+      var n = parseInt((el.textContent || '').replace(/[^\d]/g, ''), 10);
+      if (!isNaN(n)) vals.push(el.classList.contains('income') ? -n : n);
+    });
+    if (vals.length < 2) { svg.innerHTML = ''; return; }
+    var cum = [], s = 0;
+    vals.forEach(function (v) { s += v; cum.push(s); });
+    var max = Math.max.apply(null, cum.concat([1])), min = Math.min.apply(null, cum.concat([0]));
+    var pts = cum.map(function (v, i) {
+      var x = (i / (cum.length - 1)) * 320;
+      var y = 40 - ((v - min) / Math.max(1, max - min)) * 34;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    });
+    svg.innerHTML = '<polyline points="' + pts.join(' ') + '" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<polygon points="0,44 ' + pts.join(' ') + ' 320,44" fill="currentColor" opacity=".14"/>';
+  }
+  function boot() {
+    draw();
+    var box = document.getElementById('transactionsContainer');
+    if (box && window.MutationObserver) new MutationObserver(draw).observe(box, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'complete') boot();
+  else document.addEventListener('DOMContentLoaded', boot);
+})();
