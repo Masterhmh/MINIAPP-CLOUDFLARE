@@ -2991,3 +2991,92 @@ body.hmh-fs.hmh-on-tab1:not(.fullscreen-open) #tab1 .hero-card .hero-avatar {
   /* Máy tính: neo mép phải bong bóng theo mép phải cụm nav 400px (giống menu FAB). */
   .quick-bubble { right: calc(50% - 200px); }
 }
+
+/* ==========================================================================
+   V40 (01/01/2027) — nâng cấp giao diện, bỏ mục 3 (nút chuyển ngày giữ nguyên)
+   1 sync pill · 2 thẻ gọn · 4 hero thu gọn · 5 bỏ branding/nút chat ·
+   6 chữ nhỏ >=11px · 7 thanh danh mục · 8 nút Xuất · 10 cài đặt thu gọn ·
+   11 vuốt thẻ
+   ========================================================================== */
+/* 1) Trạng thái đồng bộ luôn nhìn thấy */
+.v40-sync{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:12px;font-weight:700;padding:6px 11px;border-radius:999px;cursor:pointer;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v40-sync-dot{width:10px;height:10px;border-radius:50%;background:#34D399;box-shadow:0 0 0 3px rgba(52,211,153,.30);flex:0 0 auto}
+.v40-sync[data-state="wait"] .v40-sync-dot{background:#FBBF24;box-shadow:0 0 0 3px rgba(251,191,36,.30);animation:v40pulse 1s infinite}
+.v40-sync[data-state="err"] .v40-sync-dot{background:#FB7185;box-shadow:0 0 0 3px rgba(251,113,133,.35)}
+@keyframes v40pulse{50%{opacity:.45}}
+.v40-sync-hero{position:relative;z-index:2;margin:2px 0 4px;padding:4px 10px}
+.v40-sync-tab2{margin-left:auto;background:var(--bg-card2);color:var(--text-1);border-color:var(--border-color)}
+#tab2 .section-header{display:flex;align-items:center;gap:10px}
+/* 2) Thẻ giao dịch gọn một hàng nhãn */
+.tx-meta-row{flex-wrap:nowrap !important;overflow:hidden;min-width:0}
+.tx-meta-row .tx-badge{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62%}
+.tx-meta-row .tx-date{white-space:nowrap;flex:0 0 auto}
+.tx-card{padding:12px 14px !important}
+/* 4) Hero thu gọn, số chính rõ hơn */
+#tab1 .hero-card{padding:14px 16px 14px !important;margin-top:10px;margin-bottom:12px}
+#tab1 .hero-label{margin-bottom:2px}
+#tab1 .hero-balance{font-size:2.45rem !important;line-height:1.08;margin-bottom:2px}
+#tab1 #heroExpenseCompare{margin-bottom:10px !important}
+#tab1 .hero-sub{gap:10px !important;margin-top:8px;padding:12px 14px !important}
+#tab1 .hero-sub .hero-stat{padding:8px 12px !important}
+#tab1 .hero-stat{background:rgba(255,255,255,.14);border-radius:14px;padding:8px 12px}
+#tab1 .divider-v{display:none}
+#tab1 .hero-stat-val{font-size:1.12rem}
+/* 5) Nút chat nổi nhỏ hơn + chừa đệm đáy để không che thẻ cuối */
+.quick-bubble{width:46px !important;height:46px !important;font-size:19px !important;bottom:calc(92px + env(safe-area-inset-bottom,0px)) !important}
+#tab1 > #transactionsContainer{padding-bottom:76px !important}
+.tab-content{padding-bottom:150px !important}
+.nav-branding{display:none !important}
+/* 6) Chữ nhỏ tối thiểu 11-12px (lịch tháng giữ co tự động theo ô) */
+.bottom-nav .nav-label{font-size:11px !important}
+.tx-badge{font-size:11px !important;padding:3px 9px}
+.tx-date{font-size:12px !important}
+.tx-note{font-size:12px !important}
+.hero-date{font-size:12.5px !important}
+.hero-label,.hero-stat-label{font-size:11.5px !important}
+#heroExpenseCompare{font-size:12px !important}
+.field-label{font-size:11.5px !important}
+#tab2 .g6-tag{font-size:11px !important}
+#tab2 .g6-cmp{font-size:11.5px !important}
+#tab2 .g6-center span{font-size:11px !important}
+.legend-name{font-size:12.5px !important}
+.legend-pct{font-size:12px !important}
+.settings-group-title{font-size:12px !important}
+.pagination-info{font-size:12px !important}
+.calendar-header{font-size:11px !important}
+.qe-msg-actions button{font-size:12px !important}
+/* 7) Thanh danh mục khi không thu nhập */
+#tab2 .v40-g6-noincome{align-items:stretch}
+.v40-catbars{flex:1 1 46%;min-width:0;display:flex;flex-direction:column;gap:9px;justify-content:center}
+.v40-catbars-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#6D6D76}
+.v40-catbar-head{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:#1C1B22;min-width:0}
+.v40-catbar-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v40-catbar-amt{white-space:nowrap;font-variant-numeric:tabular-nums}
+.v40-catbar-track{height:8px;border-radius:99px;background:#EEF0F6;overflow:hidden;margin-top:4px}
+.v40-catbar-fill{height:100%;border-radius:99px}
+.v40-catbar-pct{font-size:11px;color:#676D7B;margin-top:2px}
+body.privacy-on .v40-catbar-amt,body.privacy-on .v40-catbar-pct{font-size:0 !important;color:transparent !important}
+body.privacy-on .v40-catbar-amt::after,body.privacy-on .v40-catbar-pct::after{content:'***';font-size:11px;color:#1C1B22;font-weight:700}
+@media (max-width:390px){#tab2 .v40-g6-noincome{flex-direction:row !important}.v40-catbars{flex-basis:48%}}
+/* 8) Nút Xuất gộp + Ảnh tổng kết nổi bật */
+.v40-export-main small{font-size:11px;font-weight:600;opacity:.75}
+.v40-export-chev{font-size:11px;opacity:.7}
+.v40-year-img-main{background:var(--grad-primary) !important;color:#fff !important;border:none !important;font-weight:800}
+.v40-export-sheet{display:flex;flex-direction:column}
+.v40-export-sub{font-size:12.5px;color:var(--text-2);line-height:1.5;margin-bottom:12px}
+.v40-export-row{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--bg-card2);border:1px solid var(--border-color);border-radius:16px;padding:14px 16px;margin-bottom:10px;cursor:pointer;font:inherit;color:var(--text-1)}
+.v40-export-row i{font-size:22px;flex:0 0 auto}
+.v40-export-row b{display:block;font-size:15px}
+.v40-export-row small{display:block;font-size:12px;color:var(--text-2);margin-top:2px;line-height:1.4}
+/* 10) Cài đặt thu gọn */
+.v40-settings-title{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;padding:6px 0}
+.v40-settings-chev{margin-left:auto;font-size:12px !important;transition:transform .25s ease}
+.v40-settings-title.v40-open .v40-settings-chev{transform:rotate(180deg)}
+/* 11) Vuốt thẻ hiện Sửa/Xoá */
+.v40-swipe-wrap{position:relative;border-radius:var(--radius-md);overflow:hidden}
+.v40-swipe-wrap>.tx-card{position:relative;z-index:1;transition:transform .25s ease;touch-action:pan-y}
+.v40-swipe-actions{position:absolute;top:0;right:0;bottom:0;width:132px;display:flex;z-index:0}
+.v40-swipe-btn{flex:1;border:none;color:#fff;font:inherit;font-size:12px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:0}
+.v40-swipe-btn i{font-size:17px}
+.v40-swipe-edit{background:#7C3AED}
+.v40-swipe-del{background:#E11D48}

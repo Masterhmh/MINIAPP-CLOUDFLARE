@@ -487,7 +487,7 @@ function processReportData(currentTx, prevTx, labels, incs, exps) {
     let compareText = currentFilterMode === 'weekly' ? 'so với tuần trước' : (currentFilterMode === 'monthly' ? 'so với tháng trước' : 'so với kỳ trước');
     // (personal-port) panel G6 thay 3 stat-card — giữ nguyên các ID để baseline
     // và wrapper so sánh (app-upgrade.js) vẫn đọc/ghi đúng.
-    try { renderG6StatsPanel(tInc, tExp, tBal, pInc, pExp, pBal, compareText); } catch (e) {}
+    try { renderG6StatsPanel(tInc, tExp, tBal, pInc, pExp, pBal, compareText, currentTx); } catch (e) {}
     // FIX R2-3: co cỡ 3 số của panel G6 cho vừa hàng sau mỗi lần render —
     // kể cả khi render lại do ĐỔI ĐỊNH DẠNG TIỀN (settingCurrencyFormat đổi
     // -> fetchTransactions(true) -> vẽ lại panel -> fitter chạy ở đây).
@@ -1209,7 +1209,7 @@ function installG6CompareObserver() {
   obs.observe(box, { childList: true, subtree: true, characterData: true });
 }
 
-function renderG6StatsPanel(tInc, tExp, tBal, pInc, pExp, pBal, compareText) {
+function renderG6StatsPanel(tInc, tExp, tBal, pInc, pExp, pBal, compareText, periodTxs) {
   var box = document.getElementById('monthlyStatsContainer');
   if (!box) return;
   var tIncObj = formatCurrencyWithUnit(tInc);
@@ -1243,9 +1243,31 @@ function renderG6StatsPanel(tInc, tExp, tBal, pInc, pExp, pBal, compareText) {
       cmp: getCompareHTML(tBal, pBal, 'balance', compareText), cmpId: 'tab2BalanceCompare' }
   ];
   var ctr = g6CenterContent(tInc, tExp);
-  var html = '<div class="g6-panel">' +
-    '<div class="g6-donutwrap">' + buildDonutSVG(tInc, tExp) +
-    '<div class="g6-center' + (ctr.zero ? ' zero' : '') + '"><b class="g6-centerpct">' + ctr.pct + '</b><span>' + ctr.lbl + '</span></div></div>' +
+  // v40 mục 7: kỳ KHÔNG có thu nhập mà có chi -> bỏ vòng 100% vô nghĩa,
+  // thay bằng thanh chi theo danh mục (top 3 + còn lại) ngay trong panel;
+  // cột phải vẫn giữ Thu/Chi/Số dư + so sánh kỳ trước như cũ.
+  var leftHTML;
+  if (tInc <= 0 && tExp > 0 && Array.isArray(periodTxs)) {
+    var catMap = {};
+    periodTxs.forEach(function (t) { if (t.type === 'Chi tiêu') catMap[t.category] = (catMap[t.category] || 0) + t.amount; });
+    var cats = Object.keys(catMap).map(function (c) { return { c: c, v: catMap[c] }; }).sort(function (a, b) { return b.v - a.v; });
+    var top = cats.slice(0, 3);
+    var rest = cats.slice(3).reduce(function (s, x) { return s + x.v; }, 0);
+    if (rest > 0) top.push({ c: 'Còn lại', v: rest });
+    leftHTML = '<div class="v40-catbars"><div class="v40-catbars-title">Chi theo danh mục</div>' + top.map(function (x) {
+      var pct = Math.round(x.v / tExp * 100);
+      var o = formatCurrencyWithUnit(x.v);
+      var col = '#94A3B8'; try { col = getCategoryColor(x.c); } catch (e) {}
+      return '<div class="v40-catbar"><div class="v40-catbar-head"><span class="v40-catbar-name">' + escapeHTML(x.c) + '</span>' +
+        '<span class="v40-catbar-amt">' + o.val + o.unit + '</span></div>' +
+        '<div class="v40-catbar-track"><div class="v40-catbar-fill" style="width:' + Math.max(3, pct) + '%;background:' + col + '"></div></div>' +
+        '<div class="v40-catbar-pct">' + pct + '% tổng chi</div></div>';
+    }).join('') + '</div>';
+  } else {
+    leftHTML = '<div class="g6-donutwrap">' + buildDonutSVG(tInc, tExp) +
+      '<div class="g6-center' + (ctr.zero ? ' zero' : '') + '"><b class="g6-centerpct">' + ctr.pct + '</b><span>' + ctr.lbl + '</span></div></div>';
+  }
+  var html = '<div class="g6-panel' + (tInc <= 0 && tExp > 0 ? ' v40-g6-noincome' : '') + '">' + leftHTML +
     '<div class="g6-legend">' + rows.map(function (r) {
       // R23: icon CÙNG hàng flex với nhãn (.g6-lft) — thẳng tâm icon với tâm chữ nhãn;
       // so sánh thụt vào thẳng dưới nhãn (margin-left 28px trong CSS).

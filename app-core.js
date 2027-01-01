@@ -288,11 +288,13 @@ window.hmhHaptic = function (kind, arg) {
     else triggerHaptic(arg || 'light');
 };
 
-// Chạm vào mắt ngoài màn hình -> Chỉ đổi tạm thời cho phiên làm việc hiện tại
+// v40 mục 12: chạm mắt ẩn/hiện số tiền thì NHỚ lựa chọn sau tải lại
+// (ghi cùng khóa settingPrivacyMode với checkbox Cài đặt, đồng bộ cả hai).
 window.togglePrivacy = function() {
     triggerHaptic('light');
     isPrivacyActive = !isPrivacyActive;
-    updatePrivacyUI(false); 
+    try { localStorage.setItem('settingPrivacyMode', isPrivacyActive ? 'true' : 'false'); } catch (e) {}
+    updatePrivacyUI(true);
 };
 
 function updatePrivacyUI(syncSettings = false) {
@@ -721,7 +723,6 @@ function renderTxCard(item, stt) {
         +   `<div class="tx-title">${escapeHTML(item.content)}</div>`
         +   `<div class="tx-meta-row">`
         +     `<span class="tx-date">${escapeHTML(formatDate(item.date))}</span>`
-        +     `<span class="tx-badge tx-badge-neutral">${escapeHTML(item.type)}</span>`
         +     `<span class="tx-badge ${tCls} cat-tint"${tint}>${escapeHTML(item.category)}</span>`
         +   `</div>`
         +   (item.note ? `<div class="tx-note"><i class="fas fa-tag tx-note-icon"></i>${escapeHTML(item.note)}</div>` : '')
