@@ -112,9 +112,9 @@ window.exportToPDF = function() {
                 <tr style="border-bottom: 1px solid #E2E8F0; page-break-inside: avoid;">
                     <td style="padding: 12px 6px; font-size: 11px; text-align: center; font-weight: 700;">${globalSTT}</td>
                     <td style="padding: 12px 6px; font-size: 11px; text-align: center; color: #475569; font-weight: 700;">${t.id || '---'}</td>
-                    <td style="padding: 12px 10px; font-size: 11px; font-weight: 700; text-align: left;">${t.content}</td>
+                    <td style="padding: 12px 10px; font-size: 11px; font-weight: 700; text-align: left;">${escapeHTML(t.content)}</td>
                     <td style="padding: 12px 10px; font-size: 11px; color: ${catColor}; font-weight: 700; text-align: left;">
-                        <span style="display:inline-block; width:16px; text-align:center; margin-right:4px; font-size:12px;">${catIconHTML}</span>${t.category}
+                        <span style="display:inline-block; width:16px; text-align:center; margin-right:4px; font-size:12px;">${catIconHTML}</span>${escapeHTML(t.category)}
                     </td>
                     <td style="padding: 12px 6px; font-size: 11px; color: #94A3B8; text-align: center;">${t.date.substring(0,5)}</td>
                     ${tdAmountHTML}
@@ -241,7 +241,7 @@ window.exportToPDF = function() {
         </style>
         <div style="text-align: center; margin-bottom: 24px; width: 100%; box-sizing: border-box;">
             <h2 style="margin: 0; color: #0891B2; font-size: 22px; text-transform: uppercase; letter-spacing: 0.5px;">${isTab2 ? 'BÁO CÁO TÀI CHÍNH TỔNG HỢP' : 'GIAO DỊCH TRONG NGÀY'}</h2>
-            <p style="margin: 6px 0 0; color: #64748B; font-size: 13px; font-weight: 600; text-transform: uppercase;">${reportTitle}</p>
+            <p style="margin: 6px 0 0; color: #64748B; font-size: 13px; font-weight: 600; text-transform: uppercase;">${escapeHTML(reportTitle)}</p>
         </div>
         
         <div data-pdf-atomic="true" style="display: flex; gap: 12px; margin-bottom: 12px; background: #F8FAFC; padding: 14px; border-radius: 10px; border: 1px solid #E2E8F0; page-break-inside: avoid; width: 100%; box-sizing: border-box;">
@@ -545,7 +545,8 @@ window.exportToCSV = async function() {
 
   const escapeCSV = (value) => {
     if (value === null || value === undefined) return "";
-    const text = String(value);
+    let text = String(value);
+    if (/^[=+\-@\t\r]/.test(text)) text = "'" + text; // chống CSV formula injection
     return `"${text.replace(/"/g, '""')}"`;
   };
 

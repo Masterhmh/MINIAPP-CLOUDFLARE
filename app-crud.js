@@ -273,7 +273,7 @@ async function getNextTransactionId(month, year) {
     try {
         const data = await secureFetch(`/transactions/${year}/month_${month}.json`);
         if (data && typeof data === 'object') Object.keys(data).forEach(id => { const t = data[id]; consider(id, t && t.date); });
-    } catch (e) {}
+    } catch (e) { throw e; } // đọc lỗi -> abort, không cấp mã từ cache (tránh ghi đè GD001)
 
     [...(cachedTransactions?.data || []), ...(cachedChartData?.txs || []), ...(cachedSearchResults || [])].forEach(item => {
         if (!item || !item.id || !item.date) return;
@@ -1346,7 +1346,8 @@ function __qeParseMessageMulti(text, entries, defaultDate) {
       var dm = /^(\d{1,2})\/(\d{1,2})(?:\s+(.*))?$/.exec(seg);
       if (dm) {
         var d = parseInt(dm[1], 10), mo = parseInt(dm[2], 10);
-        if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) {
+        var __dt = new Date(parseInt(year,10), mo-1, d);
+        if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && __dt.getDate() === d && __dt.getMonth() === mo-1) {
           ctxDate = String(d).padStart(2, '0') + '/' + String(mo).padStart(2, '0') + '/' + year;
           var rest = (dm[3] || '').trim();
           if (!rest) return; // đoạn chỉ có ngày: đặt context, không sinh khoản
@@ -1413,7 +1414,7 @@ function __qeRemoveItem(id) {
   __qeThread.forEach(function (m) { m.items = m.items.filter(function (it) { return it.id !== id; }); });
   __qeThread = __qeThread.filter(function (m) { return m.items.length; });
 }
-function __qeBuildTx(it) { return { content: it.content, amount: it.amount, type: it.type, category: it.category, note: it.note || '', date: it.date, action: 'addTransaction' }; }
+function __qeBuildTx(it) { return { content: it.content, amount: it.amount, type: it.type, category: it.category, note: it.note || '', date: it.date, action: 'addTransaction', sheetId: (typeof sheetId !== 'undefined' ? sheetId : undefined) }; }
 function __qeReparseMessage(m, entries) {
   var fresh = __qeNewMessage(m.text, entries);
   m.items = fresh.items;

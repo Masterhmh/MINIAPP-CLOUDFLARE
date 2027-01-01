@@ -6,7 +6,7 @@
 //   mất kết nối. TUYỆT ĐỐI không cache dữ liệu Firebase / Google Sheet
 //   (tài chính động) để tránh hiển thị số liệu cũ.
 // ============================================================================
-const CACHE_VERSION = 'miniapp-hmh-v36';
+const CACHE_VERSION = 'miniapp-hmh-v37';
 const APP_SHELL = [
   './',
   './index.html',
@@ -53,10 +53,12 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_VERSION).then((cache) => cache.put(req, copy)).catch(() => {});
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+      .catch(() => caches.match(req).then((cached) => cached || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
   );
 });

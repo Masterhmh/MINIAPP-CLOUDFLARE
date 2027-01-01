@@ -393,18 +393,24 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('addForm').onsubmit = async function(e) {
     e.preventDefault();
+    if (this.__saving) return; this.__saving = true;
+    try {
     const [y,m,d] = document.getElementById('addDate').value.split('-');
     const tx = { content: document.getElementById('addContent').value, amount: parseNumber(document.getElementById('addAmount').value), type: document.getElementById('addType').value, category: document.getElementById('addCategory').value, note: document.getElementById('addNote').value, date: `${d}/${m}/${y}`, action: 'addTransaction', sheetId };
     const ok = await submitTx(tx);
     if (ok) closeAddForm();
+    } finally { this.__saving = false; }
   };
 
   document.getElementById('editForm').onsubmit = async function(e) {
     e.preventDefault();
+    if (this.__saving) return; this.__saving = true;
+    try {
     const [y,m,d] = document.getElementById('editDate').value.split('-');
     const tx = { id: document.getElementById('editTransactionId').value, __origDate: document.getElementById('editTransactionId').dataset.date || '', content: document.getElementById('editContent').value, amount: parseNumber(document.getElementById('editAmount').value), type: document.getElementById('editType').value, category: document.getElementById('editCategory').value, note: document.getElementById('editNote').value, date: `${d}/${m}/${y}`, month: m, action: 'updateTransaction', sheetId };
     const ok = await submitTx(tx);
     if (ok) closeEditForm();
+    } finally { this.__saving = false; }
   };
 
   window.initCategories = async function(preserveValues = false) {
