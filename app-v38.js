@@ -983,7 +983,29 @@
     };
   }
   var lastReconcile = null;
+  var reconcileRunning = false;
   async function runReconcile() {
+    if (reconcileRunning) return;
+    reconcileRunning = true;
+    var recBtn = document.getElementById('reconcileBtn');
+    var yearSel0 = document.getElementById('reconcileYear');
+    var fixBtn0 = document.getElementById('reconcileFixBtn');
+    var out0 = document.getElementById('reconcileResult');
+    var btnHtml = recBtn ? recBtn.innerHTML : '';
+    var year0 = yearSel0 ? yearSel0.value : '';
+    if (recBtn) { recBtn.disabled = true; recBtn.innerHTML = '<span class="btn-spinner btn-spinner-dark"></span>Đang đối chiếu...'; }
+    if (yearSel0) yearSel0.disabled = true;
+    if (fixBtn0) fixBtn0.disabled = true;
+    if (out0) out0.innerHTML = '<span class="btn-spinner btn-spinner-dark"></span>Đang đối chiếu năm ' + esc(year0) + '...';
+    try { await runReconcileInner(); }
+    finally {
+      reconcileRunning = false;
+      if (recBtn) { recBtn.disabled = false; recBtn.innerHTML = btnHtml || 'Đối chiếu'; }
+      if (yearSel0) yearSel0.disabled = false;
+      if (fixBtn0) fixBtn0.disabled = false;
+    }
+  }
+  async function runReconcileInner() {
     var out = document.getElementById('reconcileResult');
     var fixBtn = document.getElementById('reconcileFixBtn');
     var yearSel = document.getElementById('reconcileYear');
@@ -994,7 +1016,7 @@
       if (out) out.textContent = 'Thiếu thông tin API/Sheet ID trong link mở app — không đối chiếu được.';
       return;
     }
-    if (out) out.textContent = 'Đang đọc dữ liệu Sheet năm ' + year + '...';
+    if (out) out.innerHTML = '<span class="btn-spinner btn-spinner-dark"></span>Đang đọc dữ liệu Sheet năm ' + year + '...';
     var sheetTxs = null, probeError = '';
     try {
       var res = await fetch(proxyUrl + encodeURIComponent(apiUrl), {
@@ -1216,10 +1238,7 @@
   // Năm tìm kiếm: chỉ những năm thật sự có giao dịch. Hỏi Firebase
   // shallow (1 request nhẹ, trả {2026:true,2027:true}); lỗi thì dùng
   // các năm đã có trong monthDataCache + năm hiện tại.
-  async function fillSearchYears() {
-    var sel = document.getElementById('searchScopeYear');
-    if (!sel) return;
-    var prev = sel.value || 'all';
+  async function yearsWithData() {
     var years = [];
     try {
       var data = await window.secureFetch('/transactions.json?shallow=true');
@@ -1238,17 +1257,38 @@
       seen[new Date().getFullYear()] = true;
       years = Object.keys(seen).map(Number).sort(function (a, b) { return b - a; });
     }
+    return years;
+  }
+  async function fillSearchYears() {
+    var sel = document.getElementById('searchScopeYear');
+    if (!sel) return;
+    var prev = sel.value || 'all';
+    var years = await yearsWithData();
     sel.innerHTML = '<option value="all">Tất cả các năm</option>' + years.map(function (y) {
       return '<option value="' + y + '">Năm ' + y + '</option>';
     }).join('');
     sel.value = (prev === 'all' || years.indexOf(parseInt(prev, 10)) !== -1) ? prev : 'all';
+  }
+  // Đối chiếu: chỉ những năm có dữ liệu, mặc định năm hiện tại nếu có.
+  async function fillReconcileYears() {
+    var sel = document.getElementById('reconcileYear');
+    if (!sel || reconcileRunning) return;
+    var prev = parseInt(sel.value, 10);
+    var years = await yearsWithData();
+    if (!years.length) return;
+    sel.innerHTML = years.map(function (y) {
+      return '<option value="' + y + '">Năm ' + y + '</option>';
+    }).join('');
+    var curY = new Date().getFullYear();
+    sel.value = String(years.indexOf(prev) !== -1 ? prev
+      : (years.indexOf(curY) !== -1 ? curY : years[0]));
   }
   function init() {
     injectCss();
     fillSearchYears();
     fillYearSelect(document.getElementById('startYear'), false, true);
     fillYearSelect(document.getElementById('endYear'), false, true);
-    fillYearSelect(document.getElementById('reconcileYear'), false);
+    fillReconcileYears();
 
     var searchBtn = document.getElementById('searchTransactionsBtn');
     if (searchBtn) searchBtn.onclick = runSearch;
@@ -1319,7 +1359,7 @@
     if (typeof origOpenFs === 'function' && !origOpenFs.__v38) {
       var wrappedOpenFs = function (id) {
         var r = origOpenFs.apply(this, arguments);
-        if (id === 'settingsPage') { fillCategoryOptions('budgetCategory'); renderBudgetList(); }
+        if (id === 'settingsPage') { fillCategoryOptions('budgetCategory'); renderBudgetList(); fillReconcileYears(); }
         return r;
       };
       wrappedOpenFs.__v38 = true;

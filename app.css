@@ -3105,3 +3105,7 @@ body.hmh-fs.hmh-on-tab1:not(.fullscreen-open) #tab1 .hero-card .hero-avatar {
 .reconcile-progress-bar{height:100%;width:0;border-radius:99px;background:#7c3aed;transition:width .3s ease}
 #reconcileFixBtn:disabled,#reconcileBtn:disabled{opacity:.65;pointer-events:none}
 .btn-spinner{display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-right:8px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:reconcileSpin .8s linear infinite}
+
+/* v54: spinner doi chieu + nam co du lieu */
+.btn-spinner-dark{border-color:rgba(124,58,237,.22);border-top-color:#7c3aed}
+#reconcileYear:disabled{opacity:.65}
