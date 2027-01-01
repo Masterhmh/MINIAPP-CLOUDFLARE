@@ -3076,3 +3076,12 @@ body.hmh-fs.hmh-on-tab1:not(.fullscreen-open) #tab1 .hero-card .hero-avatar {
 /* v48: bấm ô nhập giữ nguyên vị trí trang, chỉ hiện bàn phím.
    Bỏ scroll-padding/margin v47 vì nó khiến trình duyệt tự cuộn ô
    sát header khi focus. JS chỉ cuộn tối thiểu khi ô bị bàn phím che. */
+
+
+/* v50: trạng thái đồng bộ cạnh tiêu đề GIAO DỊCH TRONG NGÀY (phương án 1).
+   Tiêu đề trái, pill phải cùng hàng; pill nền sáng theo trạng thái. */
+#tab1 > .section-header{justify-content:space-between !important;gap:8px}
+#tab1 .section-title{text-align:left !important}
+#tab1 .v42-sync-pill{margin:0;flex:0 0 auto;background:#E9F9F1;border-color:#BFE9D4;color:#087F52;backdrop-filter:none;-webkit-backdrop-filter:none}
+#tab1 .v42-sync-pill.is-busy{background:#FFF6E0;border-color:#F5DFAC;color:#92600A}
+#tab1 .v42-sync-pill.is-wait{background:#FDECEC;border-color:#F6C6C6;color:#B42318}

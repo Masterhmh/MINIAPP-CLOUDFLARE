@@ -283,7 +283,7 @@
     }, true);
   }
 
-  // ---------- TRẠNG THÁI ĐỒNG BỘ TRÊN HERO ----------
+  // ---------- TRẠNG THÁI ĐỒNG BỘ CẠNH TIÊU ĐỀ DANH SÁCH ----------
   var syncPill = null;
   function renderSync() {
     if (!syncPill) return;
@@ -297,8 +297,10 @@
     syncPill.setAttribute('aria-label', label + (pending ? ' — bấm để gửi lại' : ''));
   }
   function initSyncPill() {
-    var hero = document.querySelector('#tab1 .hero-card');
-    if (!hero || document.getElementById('v42SyncPill')) return;
+    // v50 (Hùng chọn phương án 1): pill cạnh tiêu đề GIAO DỊCH TRONG NGÀY,
+    // bỏ dòng pill riêng trên hero.
+    var head = document.querySelector('#tab1 > .section-header');
+    if (!head || document.getElementById('v42SyncPill')) return;
     syncPill = document.createElement('button');
     syncPill.type = 'button';
     syncPill.id = 'v42SyncPill';
@@ -308,9 +310,7 @@
       try { if (typeof window.__flushOutbox === 'function') window.__flushOutbox(); } catch (err) {}
       setTimeout(renderSync, 60);
     });
-    var nav = hero.querySelector('.hero-date-nav');
-    if (nav && nav.nextSibling) hero.insertBefore(syncPill, nav.nextSibling);
-    else hero.appendChild(syncPill);
+    head.appendChild(syncPill);
     renderSync();
     setInterval(renderSync, 1500);
     document.addEventListener('visibilitychange', renderSync);
