@@ -3007,3 +3007,29 @@ body.hmh-fs.hmh-on-tab1:not(.fullscreen-open) #tab1 .hero-card .hero-avatar {
 .v41-swipe-btn span{line-height:1}
 .v41-swipe-edit{background:#7C3AED}
 .v41-swipe-del{background:#E11D48}
+
+/* v42: vuốt icon tròn tinh tế như iPhone Cuộc gọi + pill đồng bộ trên hero.
+   Nền sau thẻ trong suốt, hai nút tròn tách rời, không mảng màu vuông. */
+.v42-swipe-wrap{position:relative;border-radius:22px;overflow:hidden;background:transparent}
+.v42-swipe-wrap>.tx-card{position:relative;z-index:1;margin-bottom:0 !important;touch-action:pan-y;will-change:transform}
+.v42-swipe-actions{position:absolute;top:0;right:0;bottom:0;width:136px;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding-right:8px;z-index:0}
+.v42-swipe-btn{flex:0 0 52px;width:52px;height:52px;border:none;border-radius:50%;color:#fff;font:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;box-shadow:0 6px 16px rgba(15,23,42,.18);opacity:0;transform:scale(.6);transition:opacity .2s ease,transform .25s cubic-bezier(.34,1.56,.64,1)}
+.v42-swipe-btn i{font-size:19px;line-height:1}
+.v42-swipe-btn:active{transform:scale(.92)}
+.v42-swipe-open .v42-swipe-btn{opacity:1;transform:scale(1)}
+.v42-swipe-edit{background:#0A84FF}
+.v42-swipe-del{background:#FF3B30}
+/* Pill đồng bộ: phải hero dưới nút chuyển ngày, không đè nhãn/số chính */
+.v42-sync-pill{position:absolute;top:72px;right:16px;z-index:2;display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.16);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;font:inherit;font-size:11px;font-weight:700;line-height:1;padding:7px 10px;border-radius:999px;cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}
+.v42-sync-pill:active{transform:scale(.96)}
+.v42-sync-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:#34D399;box-shadow:0 0 0 3px rgba(52,211,153,.25)}
+.v42-sync-pill.is-busy .v42-sync-dot{background:#FBBF24;box-shadow:0 0 0 3px rgba(251,191,36,.25);animation:v42SyncPulse 1s ease-in-out infinite}
+.v42-sync-pill.is-wait .v42-sync-dot{background:#F87171;box-shadow:0 0 0 3px rgba(248,113,113,.25)}
+@keyframes v42SyncPulse{50%{opacity:.45}}
+
+/* v42 Cài đặt: header dính có nền đặc, nội dung cuộn dưới không chồng tiêu đề/nút Quay lại */
+.fullscreen-page .fs-header{top:var(--hmh-sat,0px);z-index:20;background:var(--bg-base,#F7F7FA);box-shadow:0 1px 0 var(--border-color,#EDEDF2);margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}
+.v42-reconcile-msg{font-size:13px;line-height:1.55;color:var(--text-1)}
+.v42-reconcile-details{margin-top:8px;font-size:12px;color:var(--text-2)}
+.v42-reconcile-details summary{cursor:pointer;font-weight:700;padding:4px 0}
+.v42-reconcile-details div{white-space:pre-wrap;word-break:break-word;margin-top:4px;line-height:1.5}

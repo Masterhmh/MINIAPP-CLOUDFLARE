@@ -999,11 +999,14 @@
       probeError = 'Không gọi được Apps Script: ' + (e && e.message ? e.message : e);
     }
     if (!sheetTxs) {
-      if (out) out.textContent = 'Chưa đối chiếu được. ' + probeError +
-        '\nĐiểm chặn: code miniapp hiện chỉ có action đọc getKeywords/getCategories; chưa có action đọc giao dịch từ Sheet.' +
-        '\nCần bổ sung ở Apps Script: GET ?action=getTransactions&sheetId=...&year=' + year +
-        ' trả JSON mảng [{id, date:"dd/mm/yyyy", type, category, content, amount, note}].' +
-        ' Khi có action đó, nút này sẽ liệt kê thiếu/thừa và bù phần thiếu sau khi anh xác nhận.';
+      if (out) {
+        var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+        out.innerHTML = '<div class="v42-reconcile-msg">Chưa đối chiếu được lúc này. Dữ liệu giao dịch vẫn đồng bộ bình thường, anh thử lại sau.</div>' +
+          '<details class="v42-reconcile-details"><summary>Chi tiết kỹ thuật</summary><div>' +
+          esc(probeError) + '\nCần bổ sung ở Apps Script: GET ?action=getTransactions&sheetId=...&year=' + year +
+          ' trả JSON mảng [{id, date:"dd/mm/yyyy", type, category, content, amount, note}].' +
+          '</div></details>';
+      }
       return;
     }
     try {
@@ -1031,7 +1034,7 @@
       if (out) out.textContent = lines.join('\n');
       if (fixBtn && diff.missingInSheet.length) fixBtn.style.display = '';
     } catch (e) {
-      if (out) out.textContent = 'Lỗi đối chiếu: ' + (e && e.message ? e.message : e);
+      if (out) out.textContent = 'Chưa đối chiếu được lúc này. Anh thử lại sau ít phút.';
     }
   }
   function fixReconcile() {
