@@ -286,7 +286,21 @@ async function getNextTransactionId(month, year) {
     return "GD" + String(nextNum).padStart(3, '0');
 }
 
-async function postToSheetWithRetry(payload, retries = 2) {
+// Đồng bộ Sheet phải TUẦN TỰ theo đúng thứ tự thao tác. Trước đây mỗi
+// add/update/delete bắn POST song song (fire-and-forget): thao tác nhanh
+// (thêm rồi sửa phân loại ngay) khiến update tới Apps Script trước add,
+// hoặc 2 append tranh cùng hàng cuối -> giao dịch mất khỏi Sheet
+// (sự cố 01/01/2027 mất GD002/GD003). Hàng đợi này giữ thứ tự FIFO,
+// một request tại một thời điểm, lỗi vẫn retry và vẫn báo toast như cũ.
+let __sheetSyncQueue = Promise.resolve();
+function postToSheetWithRetry(payload, retries = 3) {
+    const run = () => __postToSheetOnce(payload, retries);
+    const p = __sheetSyncQueue.then(run, run);
+    __sheetSyncQueue = p.then(() => {}, () => {});
+    return p;
+}
+
+async function __postToSheetOnce(payload, retries) {
     for (let attempt = 0; attempt <= retries; attempt++) {
         try {
             const res = await fetch(proxyUrl + encodeURIComponent(apiUrl), { method: 'POST', body: JSON.stringify(payload) });
@@ -297,7 +311,7 @@ async function postToSheetWithRetry(payload, retries = 2) {
                 } catch (e) { return true; }
             }
         } catch (e) { console.log("Lỗi đồng bộ Sheet (lần " + (attempt + 1) + "):", e); }
-        if (attempt < retries) await new Promise(r => setTimeout(r, 500));
+        if (attempt < retries) await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
     }
     return false;
 }
@@ -308,7 +322,17 @@ async function postToSheetWithRetry(payload, retries = 2) {
 // Hùng chốt 2026-10-31: notifyTelegram VẪN gửi từng khoản như thêm lẻ
 // (không bị quiet tắt). Đồng bộ Sheet vẫn chạy ngầm từng khoản như thêm lẻ,
 // nhưng cảnh báo lỗi của nó bị nén dưới quiet (tránh N toast khi lưu loạt).
-async function submitTx(tx, opts) {
+// Tuần tự hoá cả submitTx: thêm nhanh liên tiếp mà chạy song song thì
+// getNextTransactionId có thể cấp trùng mã GD và ghi đè nhau trên Firebase.
+let __submitTxQueue = Promise.resolve();
+function submitTx(tx, opts) {
+  const run = () => __submitTxOnce(tx, opts);
+  const p = __submitTxQueue.then(run, run);
+  __submitTxQueue = p.then(() => {}, () => {});
+  return p;
+}
+
+async function __submitTxOnce(tx, opts) {
   try {
     var quiet = !!(opts && opts.quiet);
     if (!quiet) showToast("Đang lưu giao dịch...", "info");
