@@ -200,7 +200,9 @@
       try { if (typeof window.__flushOutbox === 'function') window.__flushOutbox(); } catch (err) {}
       setTimeout(renderSync, 60);
     });
-    hero.appendChild(syncPill);
+    var nav = hero.querySelector('.hero-date-nav');
+    if (nav && nav.nextSibling) hero.insertBefore(syncPill, nav.nextSibling);
+    else hero.appendChild(syncPill);
     renderSync();
     setInterval(renderSync, 1500);
     document.addEventListener('visibilitychange', renderSync);

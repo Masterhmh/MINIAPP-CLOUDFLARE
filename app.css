@@ -3033,3 +3033,11 @@ body.hmh-fs.hmh-on-tab1:not(.fullscreen-open) #tab1 .hero-card .hero-avatar {
 .v42-reconcile-details{margin-top:8px;font-size:12px;color:var(--text-2)}
 .v42-reconcile-details summary{cursor:pointer;font-weight:700;padding:4px 0}
 .v42-reconcile-details div{white-space:pre-wrap;word-break:break-word;margin-top:4px;line-height:1.5}
+
+/* v43: bỏ bóng mờ nút vuốt, pill đồng bộ vào dòng riêng dưới hàng ngày,
+   header Cài đặt dính sát đỉnh không lộ nội dung phía trên */
+.v42-swipe-btn{box-shadow:none}
+.v42-sync-pill{position:relative;top:auto;right:auto;margin:0 0 8px;z-index:2}
+.fullscreen-page .fs-header{top:0;margin-top:calc(-1 * var(--hmh-sat,0px));padding-top:calc(var(--hmh-sat,0px) + 14px)}
+.fullscreen-page{padding-top:0}
+.fullscreen-page .fs-header{margin-top:0}

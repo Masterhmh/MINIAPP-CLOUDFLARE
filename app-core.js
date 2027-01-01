@@ -744,18 +744,8 @@ window.renderTxCard = renderTxCard;
 // render từng vùng: tab1/day list, detail modal, search modal).
 // Xóa vẫn có trong form sửa (nút Xóa của editModal).
 // ============================================================================
-(function initTxCardTapToEdit() {
-  document.addEventListener('click', function (e) {
-    const card = e.target && e.target.closest ? e.target.closest('.tx-card') : null;
-    if (!card) return;
-    // Bỏ qua khi bấm đúng vào cụm nút hành động (nếu có) hoặc link bên trong thẻ.
-    if (e.target.closest('.tx-actions, .tx-btn, a, button')) return;
-    const editBtn = card.querySelector('.edit-btn');
-    if (editBtn && typeof editBtn.onclick === 'function') {
-      try { editBtn.onclick.call(editBtn, e); } catch (err) {}
-    }
-  });
-})();
+// v43 (Hùng chốt 01/01/2027): TẮT chạm thẻ tự vào sửa.
+// Chỉ vuốt trái thẻ rồi bấm nút sửa mới mở form sửa.
 
 function getCompareHTML(current, prev, type, text = 'so với kỳ trước') {
     let zeroObj = formatCurrencyWithUnit(0);

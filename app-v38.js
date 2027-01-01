@@ -1001,7 +1001,7 @@
     if (!sheetTxs) {
       if (out) {
         var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-        out.innerHTML = '<div class="v42-reconcile-msg">Chưa đối chiếu được lúc này. Dữ liệu giao dịch vẫn đồng bộ bình thường, anh thử lại sau.</div>' +
+        out.innerHTML = '<div class="v42-reconcile-msg">Chưa đối chiếu được: Apps Script chưa có chức năng đọc giao dịch từ Sheet (getTransactions). Đồng bộ ghi giao dịch vẫn bình thường.</div>' +
           '<details class="v42-reconcile-details"><summary>Chi tiết kỹ thuật</summary><div>' +
           esc(probeError) + '\nCần bổ sung ở Apps Script: GET ?action=getTransactions&sheetId=...&year=' + year +
           ' trả JSON mảng [{id, date:"dd/mm/yyyy", type, category, content, amount, note}].' +
