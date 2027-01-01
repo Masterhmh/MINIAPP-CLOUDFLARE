@@ -3041,3 +3041,10 @@ body.hmh-fs.hmh-on-tab1:not(.fullscreen-open) #tab1 .hero-card .hero-avatar {
 .fullscreen-page .fs-header{top:0;margin-top:calc(-1 * var(--hmh-sat,0px));padding-top:calc(var(--hmh-sat,0px) + 14px)}
 .fullscreen-page{padding-top:0}
 .fullscreen-page .fs-header{margin-top:0}
+
+/* v44: nút vuốt hiện dần theo độ trượt, mượt như iOS */
+.v42-swipe-wrap{--swipe-p:0}
+.v42-swipe-wrap .v42-swipe-btn{opacity:var(--swipe-p);transform:scale(calc(.55 + .45 * var(--swipe-p)));transition:none}
+.v42-swipe-wrap .v42-swipe-btn:active{transform:scale(.92)}
+.v42-swipe-wrap>.tx-card{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+#settingsPage{scroll-padding-bottom:45vh}

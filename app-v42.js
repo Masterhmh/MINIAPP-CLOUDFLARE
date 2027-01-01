@@ -69,8 +69,21 @@
   var openWrap = null;
 
   function setCardX(card, x, animate) {
-    card.style.transition = animate ? 'transform .25s ease' : 'none';
+    card.style.transition = animate ? 'transform .42s cubic-bezier(.22,1,.36,1)' : 'none';
     card.style.transform = x ? 'translateX(' + x + 'px)' : '';
+    var wrap = card.parentElement;
+    if (wrap && wrap.classList.contains('v42-swipe-wrap')) {
+      var prog = Math.max(0, Math.min(1, -x / -OPEN_X));
+      wrap.style.setProperty('--swipe-p', prog.toFixed(3));
+      wrap.classList.toggle('v42-swipe-open', x < -8);
+    }
+  }
+  function openSwipeWrap(wrap, card) {
+    if (openWrap && openWrap !== wrap) closeSwipe(true);
+    setCardX(card, OPEN_X, true);
+    openWrap = wrap;
+    card.dataset.v42SwipedAt = String(Date.now());
+    haptic('medium');
   }
   function closeSwipe(animate) {
     if (!openWrap) return;
@@ -123,33 +136,50 @@
       swipe = {
         card: card, wrap: null,
         startX: e.touches[0].clientX, startY: e.touches[0].clientY,
-        x: 0, engaged: false,
+        x: 0, engaged: false, longPressed: false,
+        lastX: e.touches[0].clientX, lastT: Date.now(), vx: 0,
         wasOpen: !!(openWrap && openWrap.contains(card))
       };
+      var sRef = swipe;
+      sRef.longTimer = setTimeout(function () {
+        if (swipe !== sRef || sRef.engaged || sRef.wasOpen) return;
+        sRef.longPressed = true;
+        sRef.wrap = wrapCard(sRef.card);
+        openSwipeWrap(sRef.wrap, sRef.card);
+      }, 450);
     }, { passive: true, capture: true });
 
     document.addEventListener('touchmove', function (e) {
       if (!swipe || e.touches.length !== 1) return;
       var dx = e.touches[0].clientX - swipe.startX;
       var dy = e.touches[0].clientY - swipe.startY;
+      var nowT = Date.now();
+      if (nowT > swipe.lastT) swipe.vx = (e.touches[0].clientX - swipe.lastX) / (nowT - swipe.lastT);
+      swipe.lastX = e.touches[0].clientX; swipe.lastT = nowT;
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) clearTimeout(swipe.longTimer);
+      if (swipe.longPressed) return;
       if (!swipe.engaged) {
-        if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.4) return; // cuộn dọc
-        if (dx > 0 && !swipe.wasOpen) { swipe = null; return; } // vuốt phải: chuyển tab như cũ
+        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.4) return; // cuộn dọc
+        if (dx > 0 && !swipe.wasOpen) { clearTimeout(swipe.longTimer); swipe = null; return; }
         swipe.engaged = true;
         swipe.wrap = wrapCard(swipe.card);
       }
       var base = swipe.wasOpen ? OPEN_X : 0;
-      swipe.x = Math.max(OPEN_X, Math.min(0, base + dx));
+      var raw = base + dx;
+      // Cao su iOS: kéo quá mốc thì kháng dần, không cứng đơ
+      swipe.x = raw < OPEN_X ? OPEN_X + (raw - OPEN_X) * 0.35 : Math.min(0, raw);
       setCardX(swipe.card, swipe.x, false);
-      swipe.wrap.classList.toggle('v42-swipe-open', swipe.x < -8);
     }, { passive: true, capture: true });
 
     function endSwipe(e) {
       if (!swipe) return;
       var s = swipe; swipe = null;
+      clearTimeout(s.longTimer);
+      if (s.longPressed) { if (e && e.stopPropagation) e.stopPropagation(); return; }
       if (!s.engaged) return;
       if (e && e.stopPropagation) e.stopPropagation(); // không chuyển tab
-      var open = s.x < OPEN_X / 2;
+      // Snap theo vị trí + vận tốc ngón tay như iOS
+      var open = s.vx < -0.35 ? true : (s.vx > 0.35 ? false : s.x < OPEN_X * 0.42);
       setCardX(s.card, open ? OPEN_X : 0, true);
       if (s.wrap) s.wrap.classList.toggle('v42-swipe-open', open);
       openWrap = open ? s.wrap : null;
@@ -210,7 +240,43 @@
     window.addEventListener('offline', renderSync);
   }
 
-  function init() { initExport(); initCardSwipe(); initSyncPill(); }
+  // ---------- NGÂN SÁCH: ô nhập không bị bàn phím che / trang nhảy ----------
+  function scrollFieldIntoView(el) {
+    var page = el.closest ? el.closest('.fullscreen-page') : null;
+    var doScroll = function () {
+      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); }
+    };
+    setTimeout(doScroll, 320); setTimeout(doScroll, 650);
+    if (window.visualViewport && !el.__vvBound) {
+      el.__vvBound = true;
+      window.visualViewport.addEventListener('resize', function () {
+        if (document.activeElement === el) setTimeout(doScroll, 60);
+      });
+    }
+  }
+  function initBudgetField() {
+    var amt = document.getElementById('budgetAmount');
+    if (amt) {
+      amt.setAttribute('autocomplete', 'off');
+      amt.addEventListener('input', function () {
+        var raw = amt.value.replace(/\s/g, '');
+        if (/^\d+$/.test(raw)) {
+          var grouped = raw.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+          if (grouped !== amt.value) amt.value = grouped;
+        }
+      });
+    }
+    // Mọi ô nhập trong Cài đặt: focus là cuộn vào vùng nhìn thấy
+    document.querySelectorAll('#settingsPage input[type="text"], #settingsPage input:not([type])').forEach(function (el) {
+      el.addEventListener('focus', function () { scrollFieldIntoView(el); });
+    });
+  }
+  function init() {
+    initExport(); initCardSwipe(); initSyncPill(); initBudgetField();
+    document.addEventListener('contextmenu', function (e) {
+      if (e.target && e.target.closest && e.target.closest('.tx-card')) e.preventDefault();
+    });
+  }
   if (document.readyState === 'complete') init();
   else document.addEventListener('DOMContentLoaded', init);
   window.__v42Test = { openExportSheet: openExportSheet, wrapCard: wrapCard, OPEN_X: OPEN_X, renderSync: renderSync };
