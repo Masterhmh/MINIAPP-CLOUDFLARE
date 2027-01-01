@@ -322,7 +322,18 @@
   function scrollFieldIntoView(el) {
     var page = el.closest ? el.closest('.fullscreen-page') : null;
     var doScroll = function () {
-      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); }
+      // v47: cuộn thủ công — đặt ô nhập ngay dưới header dính CÀI ĐẶT,
+      // không dùng block:'center' (bàn phím thu viewport làm ô chui
+      // dưới header). Cả hàng ngân sách (danh mục + trần) hiện đầy đủ.
+      try {
+        var header = page ? page.querySelector('.fs-header') : null;
+        var headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+        var row = el.closest ? (el.closest('.settings-row-col') || el) : el;
+        var rect = (row === el ? el : el).getBoundingClientRect();
+        var delta = rect.top - (headerBottom + 14);
+        if (page) page.scrollBy({ top: delta, behavior: 'smooth' });
+        else window.scrollBy({ top: delta, behavior: 'smooth' });
+      } catch (e) { try { el.scrollIntoView({ block: 'start' }); } catch (e2) {} }
     };
     setTimeout(doScroll, 320); setTimeout(doScroll, 650);
     if (window.visualViewport && !el.__vvBound) {
