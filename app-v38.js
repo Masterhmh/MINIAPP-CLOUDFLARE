@@ -237,7 +237,15 @@
       '#settingsPage .v38-inline{display:flex;gap:8px;flex-wrap:wrap}',
       '#settingsPage .v38-inline>*{flex:1 1 120px;min-width:0;box-sizing:border-box}',
       '#settingsPage .v38-inline .btn-soft{flex:0 0 auto}',
-      '.v38-result{white-space:pre-wrap;font-size:.82rem;line-height:1.55;overflow-wrap:anywhere;margin-top:8px}'
+      '.v38-result{white-space:pre-wrap;font-size:.82rem;line-height:1.55;overflow-wrap:anywhere;margin-top:8px}',
+      '#yearImagePreview{position:fixed;inset:0;z-index:9999;background:rgba(15,10,40,.82);display:none;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}',
+      '#yearImagePreview.show{display:flex}',
+      '.v39-preview-card{background:var(--bg-card,#fff);border-radius:20px;padding:16px;max-width:420px;width:100%;max-height:94dvh;overflow:auto;box-sizing:border-box;text-align:center}',
+      '.v39-preview-card h3{margin:0 0 12px;font-size:1rem}',
+      '.v39-preview-card img{width:100%;height:auto;max-height:62dvh;object-fit:contain;border-radius:12px;display:block}',
+      '.v39-preview-actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}',
+      '.v39-preview-actions button{flex:1 1 30%;min-width:96px;padding:12px 8px;border-radius:12px;border:1px solid var(--border-color,#ddd);background:var(--bg-card,#fff);font-weight:700;cursor:pointer;box-sizing:border-box}',
+      '.v39-preview-actions .v39-primary{background:#6C5CE7;color:#fff;border-color:#6C5CE7}'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -647,29 +655,29 @@
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
     ctx.font = '700 44px ' + font;
-    ctx.fillText('TỔNG KẾT NĂM ' + sum.year, 72, 130);
+    ctx.fillText('TỔNG KẾT NĂM ' + sum.year, 72, 118);
     ctx.font = '500 30px ' + font;
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.fillText('Thu nhập · Chi tiêu · Số dư', 72, 182);
+    ctx.fillText('Thu nhập · Chi tiêu · Số dư', 72, 168);
     var rows = [
       ['Thu nhập', sum.income, '#34D399'],
       ['Chi tiêu', sum.expense, '#FB7185'],
       ['Số dư', sum.balance, '#FFFFFF']
     ];
-    var y = 280;
+    var y = 252;
     rows.forEach(function (r) {
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(72, y - 52, W - 144, 104, 24); else ctx.rect(72, y - 52, W - 144, 104);
+      if (ctx.roundRect) ctx.roundRect(72, y - 46, W - 144, 92, 24); else ctx.rect(72, y - 46, W - 144, 92);
       ctx.fill();
       ctx.font = '600 32px ' + font; ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.fillText(r[0], 104, y + 12);
       ctx.font = '800 42px ' + font; ctx.fillStyle = r[2]; ctx.textAlign = 'right';
       ctx.fillText(money(r[1]), W - 104, y + 14);
       ctx.textAlign = 'left';
-      y += 136;
+      y += 116;
     });
-    y += 36;
+    y += 44;
     ctx.font = '700 36px ' + font; ctx.fillStyle = '#FFFFFF';
     ctx.fillText('Chi nhiều nhất theo danh mục', 72, y);
     y += 30;
@@ -680,7 +688,7 @@
       y += 90;
     }
     sum.topCats.forEach(function (c, i) {
-      y += 62;
+      y += 54;
       ctx.font = '600 30px ' + font; ctx.fillStyle = '#FFFFFF';
       ctx.fillText((i + 1) + '. ' + c.category, 72, y);
       ctx.textAlign = 'right'; ctx.font = '700 30px ' + font;
@@ -690,9 +698,9 @@
       ctx.fillRect(72, y + 14, W - 144, 12);
       ctx.fillStyle = '#FBBF24';
       ctx.fillRect(72, y + 14, Math.max(12, (W - 144) * c.amount / maxCat), 12);
-      y += 26;
+      y += 22;
     });
-    y += 56;
+    y += 64;
     ctx.font = '700 36px ' + font; ctx.fillStyle = '#FFFFFF';
     ctx.fillText('Tháng chi nhiều nhất', 72, y);
     ctx.font = '600 34px ' + font; ctx.fillStyle = '#FDE68A';
@@ -700,7 +708,7 @@
       ? ('Tháng ' + sum.topMonth.month + '/' + sum.year + ' — ' + money(sum.topMonth.amount))
       : '—', 72, y + 54);
     ctx.font = '500 26px ' + font; ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.fillText('MiniApp Quản Lý Tài Chính ©masterhmh', 72, H - 64);
+    ctx.fillText('MiniApp Quản Lý Tài Chính ©masterhmh', 72, H - 48);
     return canvas;
   }
   function shareOrDownload(blob, fileName, mime) {
@@ -720,6 +728,46 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
     return Promise.resolve(true);
+  }
+  var yearPreviewUrl = null;
+  function closeYearImagePreview() {
+    var el = document.getElementById('yearImagePreview');
+    if (el) el.classList.remove('show');
+    if (yearPreviewUrl) { URL.revokeObjectURL(yearPreviewUrl); yearPreviewUrl = null; }
+  }
+  function showYearImagePreview(blob, fileName, year) {
+    injectCss();
+    var el = document.getElementById('yearImagePreview');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'yearImagePreview';
+      el.innerHTML = '<div class="v39-preview-card">' +
+        '<h3>Ảnh tổng kết năm <span id="yearPreviewYear"></span></h3>' +
+        '<img id="yearPreviewImg" alt="Ảnh tổng kết năm">' +
+        '<div class="v39-preview-actions">' +
+        '<button type="button" id="yearPreviewSave" class="v39-primary">Lưu về máy</button>' +
+        '<button type="button" id="yearPreviewShare">Chia sẻ</button>' +
+        '<button type="button" id="yearPreviewClose">Đóng</button>' +
+        '</div></div>';
+      document.body.appendChild(el);
+      el.addEventListener('click', function (e) { if (e.target === el) closeYearImagePreview(); });
+      document.getElementById('yearPreviewClose').onclick = closeYearImagePreview;
+    }
+    if (yearPreviewUrl) URL.revokeObjectURL(yearPreviewUrl);
+    yearPreviewUrl = URL.createObjectURL(blob);
+    document.getElementById('yearPreviewYear').textContent = year;
+    document.getElementById('yearPreviewImg').src = yearPreviewUrl;
+    document.getElementById('yearPreviewSave').onclick = function () {
+      var a = document.createElement('a');
+      a.href = yearPreviewUrl; a.download = fileName;
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('Đã lưu ảnh tổng kết năm ' + year + '!', 'success');
+    };
+    document.getElementById('yearPreviewShare').onclick = async function () {
+      try { await shareOrDownload(blob, fileName, 'image/png'); }
+      catch (e) { if (!e || e.name !== 'AbortError') toast('Không chia sẻ được ảnh', 'error'); }
+    };
+    el.classList.add('show');
   }
   async function exportYearImage() {
     if (typeof isPrivacyActive !== 'undefined' && isPrivacyActive) {
@@ -741,8 +789,7 @@
       var canvas = drawYearImage(yearSummary(txs, year));
       var blob = await new Promise(function (res) { canvas.toBlob(res, 'image/png'); });
       if (!blob) throw new Error('Không tạo được ảnh');
-      await shareOrDownload(blob, 'Tong_Ket_Nam_' + year + '.png', 'image/png');
-      toast('Đã tạo ảnh tổng kết năm ' + year + '!', 'success');
+      showYearImagePreview(blob, 'Tong_Ket_Nam_' + year + '.png', year);
     } catch (e) {
       toast('Lỗi tạo ảnh: ' + (e && e.message ? e.message : e), 'error');
     }
@@ -1105,9 +1152,39 @@
     sel.innerHTML = html;
     sel.value = includeAll ? 'all' : String(curY);
   }
+  // Năm tìm kiếm: chỉ những năm thật sự có giao dịch. Hỏi Firebase
+  // shallow (1 request nhẹ, trả {2026:true,2027:true}); lỗi thì dùng
+  // các năm đã có trong monthDataCache + năm hiện tại.
+  async function fillSearchYears() {
+    var sel = document.getElementById('searchScopeYear');
+    if (!sel) return;
+    var prev = sel.value || 'all';
+    var years = [];
+    try {
+      var data = await window.secureFetch('/transactions.json?shallow=true');
+      if (data && typeof data === 'object') {
+        years = Object.keys(data).map(function (k) { return parseInt(k, 10); })
+          .filter(function (y) { return y >= 2000 && y <= 2100; })
+          .sort(function (a, b) { return b - a; });
+      }
+    } catch (e) {}
+    if (!years.length) {
+      var seen = {};
+      if (window.monthDataCache) Object.keys(window.monthDataCache).forEach(function (k) {
+        var y = parseInt(k.split('_')[0], 10);
+        if (y && window.monthDataCache[k] && window.monthDataCache[k].length) seen[y] = true;
+      });
+      seen[new Date().getFullYear()] = true;
+      years = Object.keys(seen).map(Number).sort(function (a, b) { return b - a; });
+    }
+    sel.innerHTML = '<option value="all">Tất cả các năm</option>' + years.map(function (y) {
+      return '<option value="' + y + '">Năm ' + y + '</option>';
+    }).join('');
+    sel.value = (prev === 'all' || years.indexOf(parseInt(prev, 10)) !== -1) ? prev : 'all';
+  }
   function init() {
     injectCss();
-    fillYearSelect(document.getElementById('searchScopeYear'), true);
+    fillSearchYears();
     fillYearSelect(document.getElementById('startYear'), false, true);
     fillYearSelect(document.getElementById('endYear'), false, true);
     fillYearSelect(document.getElementById('reconcileYear'), false);
@@ -1189,6 +1266,16 @@
     }
 
     syncYearImageBtn();
+    var origOpenSearch = window.openSearchModal;
+    if (typeof origOpenSearch === 'function' && !origOpenSearch.__v39) {
+      var wrappedOpenSearch = function () {
+        var r = origOpenSearch.apply(this, arguments);
+        fillSearchYears();
+        return r;
+      };
+      wrappedOpenSearch.__v39 = true;
+      window.openSearchModal = wrappedOpenSearch;
+    }
   }
   // Script defer chạy khi readyState='interactive', TRƯỚC DOMContentLoaded:
   // phải chờ sự kiện này (đăng ký sau app-init/app-upgrade) để ghi đè đúng
@@ -1212,6 +1299,8 @@
     buildExcelHtml: buildExcelHtml,
     normalizeSheetTxs: normalizeSheetTxs,
     diffReconcile: diffReconcile,
-    reminderDue: reminderDue
+    reminderDue: reminderDue,
+    drawYearImage: drawYearImage,
+    fillSearchYears: fillSearchYears
   };
 })();

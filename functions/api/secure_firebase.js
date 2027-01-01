@@ -48,7 +48,14 @@ export async function onRequest(context) {
 
     // 4) Lấy & kiểm tra path Firebase từ query ?path=
     const url = new URL(request.url);
-    const path = url.searchParams.get("path") || "";
+    let path = url.searchParams.get("path") || "";
+    // Chỉ cho phép đúng 1 dạng shallow: liệt kê năm có dữ liệu
+    // (GET /transactions.json?shallow=true -> {2026:true,...}).
+    let shallow = false;
+    if (path === "/transactions.json?shallow=true" && request.method === "GET") {
+      shallow = true;
+      path = "/transactions.json";
+    }
     // Path phải là node Firebase kết thúc .json. Tên danh mục tiếng Việt
     // (có dấu, khoảng trắng) là hợp lệ nên không khóa charset; chỉ chặn
     // ký tự có thể chèn query/fragment/leo thư mục: "?", "#", "\\",
@@ -65,7 +72,7 @@ export async function onRequest(context) {
     // 5) Ghép URL Firebase kèm secret (không bao giờ lộ ra client)
     const base = String(env.FIREBASE_URL).replace(/\/$/, "");
     const safePath = path.split("/").map(encodeURIComponent).join("/");
-    const target = `${base}${safePath}?auth=${env.FIREBASE_SECRET}`;
+    const target = `${base}${safePath}?auth=${env.FIREBASE_SECRET}` + (shallow ? "&shallow=true" : "");
 
     // 6) Chuyển tiếp tới Firebase
     const method = request.method;
