@@ -122,6 +122,52 @@
     return wrap;
   }
 
+
+  // ---------- MENU ẤN GIỮ KIỂU iOS ----------
+  var ctxMenu=null;
+  function closeContextMenu(){
+    if(!ctxMenu) return;
+    var m=ctxMenu; ctxMenu=null;
+    m.classList.remove('show');
+    setTimeout(function(){ if(m.parentNode) m.parentNode.removeChild(m); },260);
+  }
+  function openContextMenu(card){
+    closeContextMenu(); closeSwipe(true); haptic('medium');
+    var r=card.getBoundingClientRect();
+    var ov=document.createElement('div');
+    ov.className='v45-ctx-overlay';
+    ov.setAttribute('role','dialog'); ov.setAttribute('aria-label','Tuỳ chọn giao dịch');
+    var box=document.createElement('div'); box.className='v45-ctx-box';
+    var clone=card.cloneNode(true);
+    clone.classList.add('v45-ctx-card'); clone.removeAttribute('id');
+    clone.querySelectorAll('[id]').forEach(function(n){n.removeAttribute('id');});
+    var menu=document.createElement('div'); menu.className='v45-ctx-menu';
+    menu.innerHTML=
+      '<button type="button" class="v45-ctx-item" data-act="edit"><i class="fas fa-pen"></i><span>Sửa</span></button>'+
+      '<div class="v45-ctx-sep"></div>'+
+      '<button type="button" class="v45-ctx-item is-danger" data-act="delete"><i class="fas fa-trash"></i><span>Xoá</span></button>';
+    box.appendChild(clone); box.appendChild(menu); ov.appendChild(box);
+    document.body.appendChild(ov); ctxMenu=ov;
+    // Đặt hộp menu ngay dưới thẻ; thiếu chỗ thì đưa lên trên thẻ
+    var menuH=124, gap=12, margin=16;
+    var top=r.top;
+    if(r.bottom+gap+menuH>window.innerHeight-margin) top=Math.max(margin, r.bottom-r.height-gap-menuH);
+    box.style.left=Math.max(margin,Math.min(r.left,window.innerWidth-r.width-margin))+'px';
+    box.style.top=top+'px'; box.style.width=r.width+'px';
+    box.style.transformOrigin='50% '+(top<r.top?'100%':'0%');
+    requestAnimationFrame(function(){ ov.classList.add('show'); });
+    ov.addEventListener('click',function(e){ if(e.target===ov) closeContextMenu(); });
+    menu.querySelectorAll('.v45-ctx-item').forEach(function(btn){
+      btn.addEventListener('click',function(e){
+        e.stopPropagation(); e.preventDefault();
+        var sel=btn.dataset.act==='edit'?'.edit-btn':'.delete-btn';
+        closeContextMenu();
+        setTimeout(function(){ var b=card.querySelector(sel); if(b) b.click(); },120);
+      });
+    });
+    card.dataset.v42SwipedAt=String(Date.now());
+  }
+
   function initCardSwipe() {
     document.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1) { swipe = null; return; }
@@ -144,8 +190,7 @@
       sRef.longTimer = setTimeout(function () {
         if (swipe !== sRef || sRef.engaged || sRef.wasOpen) return;
         sRef.longPressed = true;
-        sRef.wrap = wrapCard(sRef.card);
-        openSwipeWrap(sRef.wrap, sRef.card);
+        openContextMenu(sRef.card);
       }, 450);
     }, { passive: true, capture: true });
 
@@ -279,5 +324,5 @@
   }
   if (document.readyState === 'complete') init();
   else document.addEventListener('DOMContentLoaded', init);
-  window.__v42Test = { openExportSheet: openExportSheet, wrapCard: wrapCard, OPEN_X: OPEN_X, renderSync: renderSync };
+  window.__v42Test = { openExportSheet: openExportSheet, wrapCard: wrapCard, OPEN_X: OPEN_X, renderSync: renderSync, openContextMenu: openContextMenu, closeContextMenu: closeContextMenu };
 })();
