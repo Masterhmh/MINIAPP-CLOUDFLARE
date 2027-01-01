@@ -173,8 +173,73 @@ let currentToastEl = null, currentToastMsg = null, currentToastTimer = null;
 
 const itemsPerPage = 10;
 let currentPageTab1 = 1, currentPageCategory = 1, currentPageSearch = 1;
-window.apiTxCache = {}; 
+window.apiTxCache = {};
 window.monthDataCache = {}; // Cache dữ liệu theo năm_tháng (vd "2026_1") — gộp/tránh gọi Firebase lặp khi chuyển tab; xóa khi thêm/sửa/xóa hoặc refresh cưỡng bức
+// __MONTH_CACHE_BEGIN__
+// Cache tháng có HẠN 5 phút: monthDataCache vẫn giữ nguyên dạng mảng
+// (app-reports/app-upgrade đọc/ghi trực tiếp mảng, đổi dạng sẽ vỡ), nên
+// timestamp nằm ở map song song monthDataCacheTs cùng khóa "năm_tháng".
+// Mục do app-upgrade nạp sẵn (không có timestamp) được đóng dấu lúc đọc
+// lần đầu rồi cũng hết hạn sau 5 phút như mục thường.
+window.monthDataCacheTs = {};
+window.__MONTH_CACHE_TTL_MS = 5 * 60 * 1000;
+window.__monthCacheSet = function (cacheKey, value) {
+    if (!window.monthDataCache) window.monthDataCache = {};
+    if (!window.monthDataCacheTs) window.monthDataCacheTs = {};
+    window.monthDataCache[cacheKey] = value;
+    window.monthDataCacheTs[cacheKey] = Date.now();
+    return value;
+};
+window.__monthCacheAgeMs = function (cacheKey) {
+    var ts = window.monthDataCacheTs && window.monthDataCacheTs[cacheKey];
+    if (!ts) return null; // chưa có dấu thời gian (mục nạp từ nơi khác)
+    return Date.now() - ts;
+};
+window.__monthCacheIsFresh = function (cacheKey) {
+    if (!window.monthDataCache || !(cacheKey in window.monthDataCache)) return false;
+    var age = window.__monthCacheAgeMs(cacheKey);
+    if (age === null) { // đóng dấu lần đầu, coi như vừa nạp
+        if (!window.monthDataCacheTs) window.monthDataCacheTs = {};
+        window.monthDataCacheTs[cacheKey] = Date.now();
+        return true;
+    }
+    return age < window.__MONTH_CACHE_TTL_MS;
+};
+// Xóa mọi mục quá hạn; trả về danh sách khóa đã xóa.
+window.__monthCachePruneExpired = function () {
+    var removed = [];
+    if (!window.monthDataCache) return removed;
+    Object.keys(window.monthDataCache).forEach(function (cacheKey) {
+        var age = window.__monthCacheAgeMs(cacheKey);
+        if (age !== null && age >= window.__MONTH_CACHE_TTL_MS) {
+            delete window.monthDataCache[cacheKey];
+            if (window.monthDataCacheTs) delete window.monthDataCacheTs[cacheKey];
+            removed.push(cacheKey);
+        }
+    });
+    return removed;
+};
+// App quay lại foreground: nếu có mục quá hạn thì dọn + làm mới màn hình
+// đang mở (Tab1 ép tải lại vì dayTxCache/cachedTransactions chặn đường
+// cache thường; Tab2 đánh dấu cần reload rồi vẽ lại kỳ hiện tại).
+if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState && document.visibilityState !== 'visible') return;
+        var removed = window.__monthCachePruneExpired();
+        if (!removed.length) return;
+        window.dayTxCache = {};
+        window.apiTxCache = {};
+        if (typeof tab2NeedsReload !== 'undefined') tab2NeedsReload = true;
+        var tab1 = document.getElementById && document.getElementById('tab1');
+        var tab2 = document.getElementById && document.getElementById('tab2');
+        if (tab1 && tab1.classList && tab1.classList.contains('active') && typeof window.fetchTransactions === 'function') {
+            window.fetchTransactions(true);
+        } else if (tab2 && tab2.classList && tab2.classList.contains('active') && typeof window.updateTimeNavUI === 'function') {
+            window.updateTimeNavUI();
+        }
+    });
+}
+// __MONTH_CACHE_END__
 let currentFilterMode = 'weekly', activePeriodDate = new Date();
 
 let isPrivacyActive = localStorage.getItem('settingPrivacyMode') === 'true';
@@ -739,10 +804,20 @@ async function fetchMonthData(month, year, forceRefresh = false) {
     const mKey = parseInt(month, 10);
     const yKey = parseInt(year, 10) || new Date().getFullYear();
     const cacheKey = `${yKey}_${mKey}`;
-    if (!forceRefresh && window.monthDataCache && window.monthDataCache[cacheKey]) {
+    const hasCached = !!(window.monthDataCache && (cacheKey in window.monthDataCache));
+    // Còn hạn 5 phút -> dùng cache; quá hạn -> tự tải lại bên dưới.
+    if (!forceRefresh && hasCached && window.__monthCacheIsFresh(cacheKey)) {
         return window.monthDataCache[cacheKey];
     }
-    const data = await secureFetch(`/transactions/${yKey}/month_${mKey}.json`);
+    let data;
+    try {
+        data = await secureFetch(`/transactions/${yKey}/month_${mKey}.json`);
+    } catch (e) {
+        // Tải lại lỗi (mất mạng) mà còn bản cũ quá hạn: trả bản cũ thay vì
+        // màn hình trống; timestamp giữ nguyên nên lần gọi sau vẫn thử lại.
+        if (!forceRefresh && hasCached) return window.monthDataCache[cacheKey];
+        throw e;
+    }
     let result = [];
     if (data) {
         result = Object.values(data).filter(item => item !== null).map(item => {
@@ -753,7 +828,7 @@ async function fetchMonthData(month, year, forceRefresh = false) {
             return item;
         });
     }
-    if (window.monthDataCache) window.monthDataCache[cacheKey] = result;
+    window.__monthCacheSet(cacheKey, result);
     return result;
 }
 

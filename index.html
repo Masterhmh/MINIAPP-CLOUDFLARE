@@ -105,10 +105,12 @@
           </div>
 
           <div id="customFilterContainer" class="filter-controls" style="display: none;">
+            <select id="startYear" class="field-input flex-1" aria-label="Năm bắt đầu"></select>
             <select id="startMonth" class="field-input flex-1">
               <option value="1">Tháng 1</option><option value="2">Tháng 2</option><option value="3">Tháng 3</option><option value="4">Tháng 4</option><option value="5">Tháng 5</option><option value="6">Tháng 6</option><option value="7">Tháng 7</option><option value="8">Tháng 8</option><option value="9">Tháng 9</option><option value="10">Tháng 10</option><option value="11">Tháng 11</option><option value="12">Tháng 12</option>
             </select>
             <span class="filter-separator">đến</span>
+            <select id="endYear" class="field-input flex-1" aria-label="Năm kết thúc"></select>
             <select id="endMonth" class="field-input flex-1">
               <option value="1">Tháng 1</option><option value="2">Tháng 2</option><option value="3">Tháng 3</option><option value="4">Tháng 4</option><option value="5">Tháng 5</option><option value="6">Tháng 6</option><option value="7">Tháng 7</option><option value="8">Tháng 8</option><option value="9">Tháng 9</option><option value="10">Tháng 10</option><option value="11">Tháng 11</option><option value="12">Tháng 12</option>
             </select>
@@ -120,10 +122,15 @@
           <div class="stat-grid" id="monthlyStatsContainer"></div>
 
           <div id="insightStrip" class="insight-strip" style="display: none;" aria-live="polite"></div>
+          <div id="budgetStrip" class="v38-strip" style="display: none;" aria-live="polite"></div>
 
           <div class="field-group mb-3 flex-row-gap-10">
             <button class="btn-soft m-0 flex-1" onclick="exportToCSV()"><i class="fas fa-file-csv text-income-color"></i> Xuất dữ liệu CSV</button>
             <button class="btn-soft m-0 flex-1" onclick="exportToPDF()"><i class="fas fa-file-pdf text-expense-color"></i> Xuất báo cáo PDF</button>
+          </div>
+          <div class="field-group mb-3 flex-row-gap-10">
+            <button class="btn-soft m-0 flex-1" onclick="exportToExcel()" title="File .xls giữ mã GD thật, cột như Google Sheet"><i class="fas fa-file-excel text-income-color"></i> Xuất Excel</button>
+            <button class="btn-soft m-0 flex-1" id="yearImageBtn" onclick="exportYearImage()" style="display: none;"><i class="fas fa-image text-primary-color"></i> Ảnh tổng kết năm</button>
           </div>
 
           <div id="calendarWidget">
@@ -280,12 +287,50 @@
           </div>
       </div>
 
+      <div class="settings-group-title"><i class="fas fa-piggy-bank"></i> Ngân sách & Nhắc việc</div>
+      <div class="settings-card">
+          <div class="settings-row-col">
+              <div class="settings-info mb-2"><i class="fas fa-chart-pie"></i><span>Trần chi tháng theo danh mục</span></div>
+              <div class="v38-inline">
+                  <select id="budgetCategory" class="field-input" aria-label="Danh mục ngân sách"></select>
+                  <input type="text" id="budgetAmount" class="field-input" placeholder="Trần/tháng (vd 3tr)" inputmode="decimal">
+                  <button id="budgetSaveBtn" class="btn-soft" style="padding: 10px 14px;">Lưu trần</button>
+              </div>
+              <div id="budgetList" class="v38-list" style="margin-top: 8px;"></div>
+              <div class="v38-note">Cảnh báo khi chi tháng hiện tại chạm 80% và vượt 100% trần. Lưu trên máy và đồng bộ Firebase (/budgets).</div>
+          </div>
+          <div class="settings-row">
+              <div class="settings-info"><i class="fas fa-bell"></i><span>Nhắc ghi chi tiêu cuối ngày</span></div>
+              <label class="toggle-switch">
+                  <input type="checkbox" id="settingReminderEnabled" checked>
+                  <span class="slider round"></span>
+              </label>
+          </div>
+          <div class="settings-row">
+              <div class="settings-info"><i class="fas fa-clock"></i><span>Giờ nhắc</span></div>
+              <input type="time" id="settingReminderTime" class="settings-select" value="21:00">
+          </div>
+          <div class="settings-row-col">
+              <div class="v38-note" style="margin-top: 0;">Quá giờ nhắc mà hôm nay chưa ghi giao dịch nào, app sẽ nhắc ngay khi mở. Nhắc qua bot Telegram khi app đã đóng cần cấu hình riêng ở bot/Worker (ngoài miniapp).</div>
+          </div>
+      </div>
+
       <div class="settings-group-title"><i class="fas fa-database"></i> Dữ Liệu & Hệ thống</div>
       <div class="settings-card">
           <div class="settings-row-col">
               <div class="settings-info mb-2"><i class="fab fa-telegram" style="color: #0088cc;"></i><span>Telegram Chat ID</span></div>
               <input type="text" id="settingChatId" class="field-input" placeholder="Nhập ID nhận Backup" style="background: rgba(0,0,0,0.03) !important; box-shadow: none; border: 1px solid var(--border-color);">
               <button id="backupTelegramBtn" class="btn-soft mt-3" style="padding: 10px;"><i class="fas fa-cloud-arrow-up text-primary-color"></i> Backup dữ liệu CSV</button>
+          </div>
+          <div class="settings-row-col">
+              <div class="settings-info mb-2"><i class="fas fa-table"></i><span>Đối chiếu miniapp ↔ Google Sheet</span></div>
+              <div class="v38-inline">
+                  <select id="reconcileYear" class="field-input" aria-label="Năm đối chiếu"></select>
+                  <button id="reconcileBtn" class="btn-soft" style="padding: 10px 14px;">Đối chiếu</button>
+              </div>
+              <div id="reconcileResult" class="v38-result"></div>
+              <button id="reconcileFixBtn" class="btn-save mt-3" style="display: none; padding: 10px;">Bù giao dịch thiếu lên Sheet</button>
+              <div class="v38-note">Chỉ đọc để so sánh; bù phần thiếu chỉ chạy sau khi anh xác nhận. Giao dịch thừa trên Sheet chỉ liệt kê, không tự xóa.</div>
           </div>
           <div class="settings-row danger-row" id="hardResetBtn">
               <i class="fas fa-trash"></i> Xóa tất cả dữ liệu!
@@ -340,7 +385,11 @@
             <div class="field-group">
                 <div class="field-label">Từ khóa tìm kiếm</div>
                 <input type="text" id="searchQuery" class="field-input" placeholder="Nhập nội dung giao dịch hoặc số tiền">
-                <div style="font-size: 0.72rem; color: var(--text-3); margin-top: 6px; line-height: 1.4;">Tìm theo nội dung, ghi chú hoặc số tiền. Hỗ trợ nhập số tiền dạng đầy đủ (2.000.000) hoặc rút gọn (50k, 1tr5, 2m).</div>
+                <div style="font-size: 0.72rem; color: var(--text-3); margin-top: 6px; line-height: 1.4;">Tìm theo nội dung, ghi chú, danh mục hoặc số tiền — gõ không dấu cũng khớp. Hỗ trợ nhập số tiền dạng đầy đủ (2.000.000) hoặc rút gọn (50k, 1tr5, 2m).</div>
+            </div>
+            <div class="field-group">
+                <div class="field-label">Phạm vi tìm kiếm</div>
+                <select id="searchScopeYear" class="field-input"></select>
             </div>
             
             <div id="loadingSearch" class="loading-spinner" style="display: none;"><i class="fas fa-spinner fa-spin"></i></div>
@@ -649,7 +698,8 @@
        4) app-crud.js  : từ khóa, danh mục, CRUD, icon picker
        5) app-export.js: xuất PDF/CSV
        6) app-init.js  : gắn sự kiện & khởi động
-       7) app-upgrade.js: nâng cấp giao diện (CUỐI CÙNG)
+       7) app-upgrade.js: nâng cấp giao diện
+       8) app-v38.js    : tính năng v38 phần B (CUỐI CÙNG)
        ============================================================ -->
   <script src="app-core.js" defer></script>
   <script src="currency.js" defer></script>
@@ -658,5 +708,6 @@
   <script src="app-export.js" defer></script>
   <script src="app-init.js" defer></script>
   <script src="app-upgrade.js" defer></script>
+  <script src="app-v38.js" defer></script>
 </body>
 </html>

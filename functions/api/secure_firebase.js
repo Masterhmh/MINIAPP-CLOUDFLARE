@@ -14,6 +14,15 @@ export async function onRequest(context) {
     return new Response(null, { status: 204, headers: CORS });
   }
 
+  // Client chỉ dùng GET/PUT/DELETE; method khác chặn ngay tại cổng.
+  if (!["GET", "PUT", "DELETE"].includes(request.method)) {
+    return json({ error: "Method not allowed" }, 405, CORS);
+  }
+  // Thiếu cấu hình server thì báo lỗi chung, không lộ chi tiết env.
+  if (!env.BOT_TOKEN || !env.FIREBASE_URL || !env.FIREBASE_SECRET) {
+    return json({ error: "Server not configured" }, 500, CORS);
+  }
+
   try {
     // 1) Lấy initData Telegram từ header Authorization
     const initData = request.headers.get("Authorization") || "";
@@ -23,26 +32,45 @@ export async function onRequest(context) {
     const user = await verifyTelegramWebAppData(initData, env.BOT_TOKEN);
     if (!user || !user.id) return json({ error: "Invalid Telegram signature" }, 403, CORS);
 
-    // 3) (Tùy chọn) chỉ cho chủ sở hữu nếu có OWNER_ID
-    if (env.OWNER_ID && String(user.id) !== String(env.OWNER_ID)) {
+    // 3) Khóa chủ sở hữu theo OWNER_ID (env trên Cloudflare Pages).
+    //    - ĐÃ đặt OWNER_ID: chỉ đúng Telegram user id đó mới qua được
+    //      (cho phép liệt kê nhiều id cách nhau dấu phẩy, vd "111,222").
+    //    - CHƯA đặt OWNER_ID: KHÔNG làm gãy app — mọi người dùng Telegram
+    //      có initData hợp lệ của bot đều qua được cổng này. Đây là trạng
+    //      thái yếu hơn: nên đặt OWNER_ID = id Telegram của chủ app trên
+    //      Cloudflare để khóa hẳn, việc này cần làm thủ công trên dashboard
+    //      (code không tự biết id chủ).
+    const ownerIds = String(env.OWNER_ID || "")
+      .split(",").map((x) => x.trim()).filter(Boolean);
+    if (ownerIds.length && !ownerIds.includes(String(user.id))) {
       return json({ error: "Forbidden" }, 403, CORS);
     }
 
     // 4) Lấy & kiểm tra path Firebase từ query ?path=
     const url = new URL(request.url);
     const path = url.searchParams.get("path") || "";
-    if (!path.startsWith("/") || !path.endsWith(".json")) {
+    // Path phải là node Firebase kết thúc .json. Tên danh mục tiếng Việt
+    // (có dấu, khoảng trắng) là hợp lệ nên không khóa charset; chỉ chặn
+    // ký tự có thể chèn query/fragment/leo thư mục: "?", "#", "\\",
+    // "..", "//", ký tự điều khiển. Từng segment được encode lại khi
+    // ghép URL ở bước sau nên khoảng trắng/dấu không phá cấu trúc URL.
+    if (
+      !path.startsWith("/") || !path.endsWith(".json") ||
+      path.includes("..") || path.includes("//") ||
+      /[?#\\\u0000-\u001f\u007f]/.test(path)
+    ) {
       return json({ error: "Invalid path" }, 400, CORS);
     }
 
     // 5) Ghép URL Firebase kèm secret (không bao giờ lộ ra client)
     const base = String(env.FIREBASE_URL).replace(/\/$/, "");
-    const target = `${base}${path}?auth=${env.FIREBASE_SECRET}`;
+    const safePath = path.split("/").map(encodeURIComponent).join("/");
+    const target = `${base}${safePath}?auth=${env.FIREBASE_SECRET}`;
 
     // 6) Chuyển tiếp tới Firebase
     const method = request.method;
     const init = { method, headers: { "Content-Type": "application/json" } };
-    if (method === "PUT" || method === "PATCH" || method === "POST") {
+    if (method === "PUT") {
       init.body = await request.text();
     }
     const fbRes = await fetch(target, init);
@@ -53,7 +81,8 @@ export async function onRequest(context) {
       headers: { ...CORS, "Content-Type": "application/json" },
     });
   } catch (err) {
-    return json({ error: "Server error", detail: String(err) }, 500, CORS);
+    // Không trả chi tiết lỗi ra client (có thể chứa URL/secret).
+    return json({ error: "Server error" }, 500, CORS);
   }
 }
 
@@ -82,11 +111,13 @@ async function verifyTelegramWebAppData(initData, botToken) {
   const secretKey = await hmacRaw(enc.encode("WebAppData"), enc.encode(botToken));
   // computed = HMAC_SHA256(key=secret_key, msg=data_check_string) -> hex
   const computedHex = await hmacHex(secretKey, enc.encode(dataCheckString));
-  if (computedHex !== hash) return null;
+  if (!timingSafeEqualHex(computedHex, hash)) return null;
 
-  // Chống replay: từ chối initData quá 24h (nới lỏng nếu cần)
+  // Chống replay: auth_date bắt buộc, không quá 24h tuổi và không ở
+  // tương lai quá 5 phút (lệch đồng hồ).
   const authDate = Number(params.get("auth_date") || 0);
-  if (authDate && Date.now() / 1000 - authDate > 86400) return null;
+  const nowSec = Date.now() / 1000;
+  if (!authDate || nowSec - authDate > 86400 || authDate - nowSec > 300) return null;
 
   const userRaw = params.get("user");
   if (!userRaw) return null;
@@ -104,4 +135,11 @@ async function hmacRaw(keyBytes, msgBytes) {
 async function hmacHex(keyBytes, msgBytes) {
   const sig = await hmacRaw(keyBytes, msgBytes);
   return [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// So sánh hex hằng-thời-gian, tránh rò chữ ký qua thời gian phản hồi.
+function timingSafeEqualHex(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }

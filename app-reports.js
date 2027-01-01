@@ -171,33 +171,50 @@ function displayTransactions() {
 }
 
 // ---------------- CÁC BÁO CÁO ----------------
+// v38: tuần biên năm theo ISO (tuần 1 = tuần chứa 04/01). Trước đây
+// formatWeekInput ghép năm lịch + số tuần ISO: 01/01/2027 (thứ Sáu, thuộc
+// tuần 53/2026) thành "2027-W53" rồi getDateFromWeekString nhảy sang
+// 03/01/2028 — báo cáo tuần tải năm sau trống. Nay format/parse dùng chung
+// năm ISO và mốc đầu tuần theo settingStartOfWeek nên khứ hồi luôn đúng.
+function __weekStartOf(d, startOfWeek) {
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const day = x.getDay(); // 0 = CN ... 6 = T7
+    const diff = (startOfWeek === 1) ? (day === 0 ? 6 : day - 1) : day;
+    x.setDate(x.getDate() - diff);
+    return x;
+}
+function __isoWeekYear(d, startOfWeek) {
+    // Năm ISO = năm của ngày giữa tuần (đầu tuần + 3 ngày; với tuần bắt đầu
+    // thứ Hai đó là thứ Năm — đúng luật ISO; bắt đầu Chủ Nhật là thứ Tư,
+    // vẫn giữ tuần chứa 04/01 là tuần 1).
+    const mid = __weekStartOf(d, startOfWeek);
+    mid.setDate(mid.getDate() + 3);
+    return mid.getFullYear();
+}
+function __firstWeekStart(isoYear, startOfWeek) {
+    return __weekStartOf(new Date(isoYear, 0, 4), startOfWeek);
+}
 function getWeekNumber(d) {
     const startOfWeek = parseInt(localStorage.getItem('settingStartOfWeek') || '1', 10);
-    d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-    const dayNum = d.getUTCDay() || 7;
-    if (startOfWeek === 1) d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-    else d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() + 1));
-    var yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
-    return Math.ceil((((d - yearStart) / 86400000) + 1)/7);
+    const ws = __weekStartOf(d, startOfWeek);
+    const first = __firstWeekStart(__isoWeekYear(d, startOfWeek), startOfWeek);
+    return Math.round((ws - first) / (7 * 86400000)) + 1;
 }
 
-function formatWeekInput(date) { return `${date.getFullYear()}-W${String(getWeekNumber(date)).padStart(2, '0')}`; }
+function formatWeekInput(date) {
+    const startOfWeek = parseInt(localStorage.getItem('settingStartOfWeek') || '1', 10);
+    return `${__isoWeekYear(date, startOfWeek)}-W${String(getWeekNumber(date)).padStart(2, '0')}`;
+}
 
 function getDateFromWeekString(weekStr) {
     const startDay = parseInt(localStorage.getItem('settingStartOfWeek') || '1', 10);
     if (!weekStr) return null;
-    const [yearStr, weekPart] = weekStr.split('-W');
+    const [yearStr, weekPart] = String(weekStr).split('-W');
     if(!yearStr || !weekPart) return null;
-    const year = parseInt(yearStr); const week = parseInt(weekPart);
-    const simple = new Date(year, 0, 1 + (week - 1) * 7);
-    const dow = simple.getDay();
-    const start = new Date(simple);
-    if (startDay === 1) {
-        if (dow <= 4) start.setDate(simple.getDate() - simple.getDay() + 1);
-        else start.setDate(simple.getDate() + 8 - simple.getDay());
-    } else {
-        start.setDate(simple.getDate() - simple.getDay());
-    }
+    const year = parseInt(yearStr, 10); const week = parseInt(weekPart, 10);
+    if (!year || !week || week < 1 || week > 53) return null;
+    const start = __firstWeekStart(year, startDay);
+    start.setDate(start.getDate() + (week - 1) * 7);
     return start;
 }
 
@@ -1070,7 +1087,7 @@ async function loadCustomReport(startMonth, endMonth, year) { showLoading(true, 
 
 function updateTimeNavUI() {
    const label = document.getElementById('currentPeriodLabel'); const weekP = document.getElementById('weekPicker'); const monthP = document.getElementById('monthPicker'); const timeNav = document.getElementById('timeNavContainer'); const customNav = document.getElementById('customFilterContainer');
-   if (currentFilterMode === 'weekly') { timeNav.style.display = 'flex'; customNav.style.display = 'none'; weekP.style.display = 'block'; monthP.style.display = 'none'; const wStr = formatWeekInput(activePeriodDate); weekP.value = wStr; label.textContent = `Tuần ${getWeekNumber(activePeriodDate)}, ${activePeriodDate.getFullYear()}`; loadWeeklyReport(wStr); } 
+   if (currentFilterMode === 'weekly') { timeNav.style.display = 'flex'; customNav.style.display = 'none'; weekP.style.display = 'block'; monthP.style.display = 'none'; const wStr = formatWeekInput(activePeriodDate); weekP.value = wStr; label.textContent = `Tuần ${getWeekNumber(activePeriodDate)}, ${formatWeekInput(activePeriodDate).slice(0, 4)}`; loadWeeklyReport(wStr); } 
    else if (currentFilterMode === 'monthly') { timeNav.style.display = 'flex'; customNav.style.display = 'none'; weekP.style.display = 'none'; monthP.style.display = 'block'; const mStr = `${activePeriodDate.getFullYear()}-${String(activePeriodDate.getMonth()+1).padStart(2,'0')}`; monthP.value = mStr; label.textContent = `Tháng ${activePeriodDate.getMonth()+1}/${activePeriodDate.getFullYear()}`; loadMonthlyReport(mStr); } 
    else if (currentFilterMode === 'yearly') { timeNav.style.display = 'none'; customNav.style.display = 'none'; loadCustomReport(1, 12, new Date().getFullYear()); } 
    else if (currentFilterMode === 'custom') { timeNav.style.display = 'none'; customNav.style.display = 'flex'; const curM = new Date().getMonth() + 1; document.getElementById('startMonth').value = '1'; document.getElementById('endMonth').value = curM.toString(); }

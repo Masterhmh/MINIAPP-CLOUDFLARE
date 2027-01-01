@@ -242,6 +242,7 @@ async function invalidateCachesAndRefreshUI(options = {}) {
     window.dayTxCache = {};
     window.apiTxCache = {};
     window.monthDataCache = {};
+    window.monthDataCacheTs = {};
     tab2NeedsReload = true;
 
     if (document.getElementById('tab1') && document.getElementById('tab1').classList.contains('active')) {
@@ -286,35 +287,227 @@ async function getNextTransactionId(month, year) {
     return "GD" + String(nextNum).padStart(3, '0');
 }
 
-// Đồng bộ Sheet phải TUẦN TỰ theo đúng thứ tự thao tác. Trước đây mỗi
-// add/update/delete bắn POST song song (fire-and-forget): thao tác nhanh
-// (thêm rồi sửa phân loại ngay) khiến update tới Apps Script trước add,
-// hoặc 2 append tranh cùng hàng cuối -> giao dịch mất khỏi Sheet
-// (sự cố 01/01/2027 mất GD002/GD003). Hàng đợi này giữ thứ tự FIFO,
-// một request tại một thời điểm, lỗi vẫn retry và vẫn báo toast như cũ.
-let __sheetSyncQueue = Promise.resolve();
+// __OUTBOX_BEGIN__
+// ============================================================================
+// OUTBOX BỀN ĐỒNG BỘ GOOGLE SHEET (v38)
+// ----------------------------------------------------------------------------
+// Đồng bộ Sheet phải TUẦN TỰ theo đúng thứ tự thao tác: bắn POST song song
+// (fire-and-forget) khiến update tới Apps Script trước add, hoặc 2 append
+// tranh cùng hàng cuối -> giao dịch mất khỏi Sheet (sự cố 01/01/2027 mất
+// GD002/GD003). Hàng đợi FIFO trong bộ nhớ (bản cũ) vẫn mất khi đóng app
+// giữa chừng, nên nay hàng đợi được LƯU localStorage trước khi gửi:
+//   - Mỗi payload gắn clientOpId duy nhất, giữ nguyên qua mọi lần retry /
+//     mở lại app -> phía client không bao giờ tự tạo 2 mục cho 1 thao tác.
+//   - ĐIỂM CHẶN APPS SCRIPT: muốn chống trùng TUYỆT ĐỐI phía Sheet (vd
+//     request đã ghi xong nhưng response mất, client gửi lại), Apps Script
+//     phải tự dedupe theo clientOpId (lưu các clientOpId đã xử lý, gặp lại
+//     thì trả success mà không ghi thêm). Client đã gửi kèm clientOpId
+//     trong mọi payload; nếu GAS chưa dedupe thì retry sau timeout vẫn có
+//     thể trùng dòng — đây là việc phía GAS, client không tự xử lý được.
+//   - Gửi thất bại sau số lần retry của phiên này: mục Ở LẠI đầu hàng đợi
+//     (không nhảy qua mục sau, giữ FIFO), tự thử lại khi: mở lại app,
+//     có mạng lại (online), app về foreground, mục mới được xếp vào,
+//     hoặc hẹn giờ 30 giây. UI khác dùng window.__outboxStatus() để xem
+//     số mục chờ và window.__flushOutbox() để ép gửi ngay.
+//   - Mỗi request có timeout 15 giây (AbortController) để 1 request treo
+//     không khóa hàng đợi vĩnh viễn.
+// postToSheetWithRetry(payload, retries) giữ nguyên hợp đồng cũ: Promise
+// resolve true khi gửi xong, false khi phiên này chưa gửi được (mục vẫn
+// nằm trong outbox chờ gửi tiếp, toast cảnh báo vẫn hiện như cũ).
+// ============================================================================
+const __OUTBOX_KEY = 'hmh_sheet_outbox_v1';
+const __OUTBOX_TIMEOUT_MS = 15000;
+let __outbox = null;          // mảng mục chờ, nạp lười từ localStorage
+let __outboxFlushing = null;  // Promise của lượt flush đang chạy (nếu có)
+let __outboxWaiters = {};     // clientOpId -> { resolve, retries }
+let __outboxPersisted = true; // false nếu localStorage ghi lỗi (quota...)
+let __outboxRetryTimer = null;
+let __outboxSeq = 0;
+
+function __newClientOpId() {
+    __outboxSeq += 1;
+    let rand = '';
+    try {
+        if (typeof crypto !== 'undefined' && crypto.randomUUID) rand = crypto.randomUUID();
+    } catch (e) {}
+    if (!rand) rand = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+    return 'op_' + Date.now().toString(36) + '_' + __outboxSeq.toString(36) + '_' + rand;
+}
+
+function __outboxLoad() {
+    if (__outbox) return __outbox;
+    __outbox = [];
+    try {
+        const raw = localStorage.getItem(__OUTBOX_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+                __outbox = parsed.filter(e => e && e.clientOpId && e.payload && typeof e.payload === 'object');
+            }
+        }
+    } catch (e) { __outboxPersisted = false; }
+    return __outbox;
+}
+
+function __outboxSave() {
+    try {
+        localStorage.setItem(__OUTBOX_KEY, JSON.stringify(__outbox || []));
+        __outboxPersisted = true;
+    } catch (e) {
+        // Hết quota / storage bị chặn: vẫn giữ hàng đợi trong bộ nhớ cho
+        // phiên này, __outboxStatus().persisted = false để UI biết.
+        __outboxPersisted = false;
+    }
+}
+
+function __outboxScheduleRetry() {
+    if (__outboxRetryTimer) return;
+    __outboxRetryTimer = setTimeout(() => {
+        __outboxRetryTimer = null;
+        __flushOutboxInternal();
+    }, 30000);
+    if (__outboxRetryTimer && typeof __outboxRetryTimer.unref === 'function') __outboxRetryTimer.unref();
+}
+
+async function __outboxSendOnce(entry) {
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timeoutMs = (typeof window !== 'undefined' && window.__outboxTimeoutMs) || __OUTBOX_TIMEOUT_MS;
+    const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
+    try {
+        const res = await fetch(proxyUrl + encodeURIComponent(apiUrl), {
+            method: 'POST',
+            body: JSON.stringify(entry.payload),
+            signal: ctrl ? ctrl.signal : undefined
+        });
+        if (!res.ok) return false;
+        try {
+            const data = await res.clone().json();
+            return !data || data.success !== false;
+        } catch (e) { return true; } // GAS trả không phải JSON mà HTTP ok: coi như xong (như bản cũ)
+    } catch (e) {
+        console.log('Lỗi đồng bộ Sheet (clientOpId ' + entry.clientOpId + '):', e && e.message ? e.message : e);
+        return false;
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
+// Lượt flush dừng ở đầu hàng đợi (lỗi/thiếu api): mọi Promise đang chờ
+// của các mục còn lại phải resolve false ngay — nếu không toast cảnh báo
+// không hiện và chỗ nào await postToSheetWithRetry sẽ treo vô hạn. Mục
+// vẫn nằm nguyên trong outbox để gửi tiếp lượt sau.
+function __outboxResolveAllWaiters(ok) {
+    const waiters = __outboxWaiters;
+    __outboxWaiters = {};
+    Object.keys(waiters).forEach(id => waiters[id].resolve(ok));
+}
+
+// Gửi tuần tự từ đầu hàng đợi. Mục đầu gửi không được (sau retries) thì
+// DỪNG lượt này — mục sau không được vượt lên trước (giữ đúng thứ tự
+// add -> update -> delete). Trả về true nếu hàng đợi đã rỗng.
+function __flushOutboxInternal(opts) {
+    if (__outboxFlushing) return __outboxFlushing;
+    const retriesOverride = (opts && typeof opts.retries === 'number') ? opts.retries : null;
+    __outboxFlushing = (async () => {
+        // Nhịp chờ đầu tiên bắt buộc: hàng đợi rỗng thì thân hàm xong
+        // đồng bộ, finally chạy TRƯỚC khi Promise được gán vào
+        // __outboxFlushing -> cờ kẹt ở Promise đã xong và không lượt
+        // flush nào chạy nữa.
+        await null;
+        try {
+            const queue = __outboxLoad();
+            while (queue.length) {
+                if (typeof apiUrl === 'undefined' || !apiUrl) { __outboxResolveAllWaiters(false); return false; } // mở app thiếu ?api= : giữ nguyên chờ
+                const entry = queue[0];
+                // Xếp mục mới ngay sau khi đầu hàng vừa lỗi: không dội
+                // mạng thử lại liên tục (lưu loạt lúc mất mạng), chờ lượt
+                // hẹn giờ 30 giây / online / mở lại app / __flushOutbox().
+                if (opts && opts.fromEnqueue && entry.attempts > 0 && entry.lastAttemptAt
+                    && Date.now() - entry.lastAttemptAt < 15000) {
+                    __outboxResolveAllWaiters(false);
+                    __outboxScheduleRetry();
+                    return false;
+                }
+                const waiter = __outboxWaiters[entry.clientOpId];
+                const retries = retriesOverride !== null ? retriesOverride
+                    : (waiter && typeof waiter.retries === 'number' ? waiter.retries : 3);
+                let ok = false;
+                for (let attempt = 0; attempt <= retries; attempt++) {
+                    ok = await __outboxSendOnce(entry);
+                    if (ok) break;
+                    entry.attempts = (entry.attempts || 0) + 1;
+                    entry.lastAttemptAt = Date.now();
+                    __outboxSave();
+                    if (attempt < retries) await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
+                }
+                if (!ok) {
+                    __outboxResolveAllWaiters(false);
+                    __outboxScheduleRetry();
+                    return false;
+                }
+                queue.shift();
+                __outboxSave();
+                if (waiter) { delete __outboxWaiters[entry.clientOpId]; waiter.resolve(true); }
+            }
+            return true;
+        } finally {
+            __outboxFlushing = null;
+        }
+    })();
+    return __outboxFlushing;
+}
+
 function postToSheetWithRetry(payload, retries = 3) {
-    const run = () => __postToSheetOnce(payload, retries);
-    const p = __sheetSyncQueue.then(run, run);
-    __sheetSyncQueue = p.then(() => {}, () => {});
+    const queue = __outboxLoad();
+    const body = { ...(payload || {}) };
+    if (!body.clientOpId) body.clientOpId = __newClientOpId();
+    // Cùng clientOpId đã nằm trong hàng đợi -> không xếp trùng, dùng chung
+    // kết quả của mục đã có (retry ở tầng trên không tạo dòng thứ hai).
+    const existing = queue.find(e => e.clientOpId === body.clientOpId);
+    if (!existing) {
+        queue.push({ clientOpId: body.clientOpId, payload: body, enqueuedAt: Date.now(), attempts: 0 });
+        __outboxSave(); // lưu TRƯỚC khi gửi: đóng app ngay sau đây cũng không mất
+    }
+    const p = new Promise(resolve => {
+        const prev = __outboxWaiters[body.clientOpId];
+        __outboxWaiters[body.clientOpId] = {
+            retries,
+            resolve: (ok) => { if (prev) prev.resolve(ok); resolve(ok); }
+        };
+    });
+    __flushOutboxInternal({ fromEnqueue: true });
     return p;
 }
 
-async function __postToSheetOnce(payload, retries) {
-    for (let attempt = 0; attempt <= retries; attempt++) {
-        try {
-            const res = await fetch(proxyUrl + encodeURIComponent(apiUrl), { method: 'POST', body: JSON.stringify(payload) });
-            if (res.ok) {
-                try {
-                    const data = await res.clone().json();
-                    if (!data || data.success !== false) return true;
-                } catch (e) { return true; }
-            }
-        } catch (e) { console.log("Lỗi đồng bộ Sheet (lần " + (attempt + 1) + "):", e); }
-        if (attempt < retries) await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
-    }
-    return false;
+window.__flushOutbox = function (opts) { return __flushOutboxInternal(opts); };
+window.__outboxStatus = function () {
+    const queue = __outboxLoad();
+    return {
+        pending: queue.length,
+        flushing: !!__outboxFlushing,
+        persisted: __outboxPersisted,
+        oldestEnqueuedAt: queue.length ? (queue[0].enqueuedAt || null) : null,
+        items: queue.map(e => ({
+            clientOpId: e.clientOpId,
+            action: (e.payload && e.payload.action) || null,
+            id: (e.payload && e.payload.id) || null,
+            enqueuedAt: e.enqueuedAt || null,
+            attempts: e.attempts || 0
+        }))
+    };
+};
+
+// Mở lại app / có mạng lại / về foreground -> gửi tiếp hàng đợi còn dở.
+if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('online', () => { __flushOutboxInternal(); });
 }
+if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+        if (!document.visibilityState || document.visibilityState === 'visible') __flushOutboxInternal();
+    });
+}
+setTimeout(() => { __flushOutboxInternal(); }, 0);
+// __OUTBOX_END__
 
 // PERSONAL ROUND 4a — opts.quiet (port từ bản chính R58): lưu hàng loạt
 // (nhập nhanh) không toast/rung/làm mới từng dòng; cuối cùng quickEntrySave
@@ -322,14 +515,20 @@ async function __postToSheetOnce(payload, retries) {
 // Hùng chốt 2026-10-31: notifyTelegram VẪN gửi từng khoản như thêm lẻ
 // (không bị quiet tắt). Đồng bộ Sheet vẫn chạy ngầm từng khoản như thêm lẻ,
 // nhưng cảnh báo lỗi của nó bị nén dưới quiet (tránh N toast khi lưu loạt).
-// Tuần tự hoá cả submitTx: thêm nhanh liên tiếp mà chạy song song thì
-// getNextTransactionId có thể cấp trùng mã GD và ghi đè nhau trên Firebase.
-let __submitTxQueue = Promise.resolve();
-function submitTx(tx, opts) {
-  const run = () => __submitTxOnce(tx, opts);
-  const p = __submitTxQueue.then(run, run);
-  __submitTxQueue = p.then(() => {}, () => {});
+// Tuần tự hoá MỌI thao tác ghi giao dịch (add/update/delete) trên CÙNG
+// một hàng đợi: thêm nhanh liên tiếp mà chạy song song thì
+// getNextTransactionId có thể cấp trùng mã GD và ghi đè nhau trên Firebase;
+// xóa chen vào lúc submitTx đang chạy dở cũng vậy (xóa xong submit ghi lại
+// -> giao dịch "sống lại", hoặc xóa nhầm node chưa kịp ghi). Xếp hàng ở
+// đây đồng thời giữ luôn thứ tự xếp vào outbox Sheet phía sau.
+let __txMutationQueue = Promise.resolve();
+function __enqueueTxMutation(run) {
+  const p = __txMutationQueue.then(run, run);
+  __txMutationQueue = p.then(() => {}, () => {});
   return p;
+}
+function submitTx(tx, opts) {
+  return __enqueueTxMutation(() => __submitTxOnce(tx, opts));
 }
 
 async function __submitTxOnce(tx, opts) {
@@ -341,16 +540,53 @@ async function __submitTxOnce(tx, opts) {
     const year = parseInt(tx.date.split('/')[2], 10);
     if (tx.action === 'addTransaction') { tx.id = await getNextTransactionId(month, year); }
 
+    // SỬA ĐỔI THÁNG/NĂM: mã GD đánh lại từ đầu mỗi tháng nên giữ nguyên mã
+    // cũ ở tháng đích có thể ghi đè giao dịch khác trùng mã, và node tháng
+    // cũ bị bỏ lại thành bản sao ma. Xử lý: cấp mã MỚI ở tháng đích, ghi
+    // node mới trước, xóa node cũ sau; Sheet nhận delete cũ rồi add mới
+    // đúng thứ tự đó qua outbox. Cùng tháng/năm thì giữ nguyên mã như cũ.
+    // Không có __origDate (caller cũ) thì không biết tháng gốc -> giữ
+    // hành vi cũ, chỉ ghi node theo ngày mới.
+    const origParts = String(tx.__origDate || '').split('/');
+    const origMonth = origParts.length === 3 ? parseInt(origParts[1], 10) : null;
+    const origYear = origParts.length === 3 ? parseInt(origParts[2], 10) : null;
+    const movedMonth = tx.action !== 'addTransaction' && origMonth !== null
+      && (origMonth !== month || origYear !== year);
+    const oldId = tx.id;
+    if (movedMonth) {
+      tx.id = await getNextTransactionId(month, year);
+    }
+
     const fbTx = { id: tx.id, date: tx.date, type: tx.type, content: tx.content, amount: tx.amount, category: tx.category, note: tx.note };
 
     await secureFetch(`/transactions/${year}/month_${month}/${tx.id}.json`, 'PUT', fbTx);
+
+    if (movedMonth) {
+      try {
+        await secureFetch(`/transactions/${origYear}/month_${origMonth}/${oldId}.json`, 'DELETE');
+      } catch (delErr) {
+        // Xóa node cũ lỗi: gỡ node mới vừa ghi để không nhân đôi giao
+        // dịch, rồi báo lỗi cho người dùng thử lại từ đầu.
+        try { await secureFetch(`/transactions/${year}/month_${month}/${tx.id}.json`, 'DELETE'); } catch (e2) {}
+        throw delErr;
+      }
+      // Cache 2 tháng liên quan hết hiệu lực ngay (kể cả khi quiet).
+      if (window.monthDataCache) {
+        delete window.monthDataCache[`${origYear}_${origMonth}`];
+        delete window.monthDataCache[`${year}_${month}`];
+      }
+      if (window.monthDataCacheTs) {
+        delete window.monthDataCacheTs[`${origYear}_${origMonth}`];
+        delete window.monthDataCacheTs[`${year}_${month}`];
+      }
+    }
 
     if (tx.action === 'addTransaction') {
         if (cachedTransactions?.data) cachedTransactions.data.unshift(fbTx);
     } else {
         [cachedTransactions?.data, cachedChartData?.txs, cachedSearchResults].forEach(arr => {
             if (!arr) return;
-            const idx = arr.findIndex(i => __txMatches(i, tx.id, tx.__origDate || tx.date));
+            const idx = arr.findIndex(i => __txMatches(i, oldId, tx.__origDate || tx.date));
             if (idx !== -1) arr[idx] = { ...arr[idx], ...fbTx };
         });
         __refreshSearchResultsUI();
@@ -368,7 +604,21 @@ async function __submitTxOnce(tx, opts) {
     else { notifyTelegram('update', fbTx); }
 
     const sheetTx = { ...tx }; delete sheetTx.__origDate;
-    postToSheetWithRetry(sheetTx).then(ok => {
+    let sheetPromise;
+    if (movedMonth) {
+      // Đúng thứ tự trong outbox: xóa dòng cũ (mã cũ, tháng cũ) trước,
+      // thêm dòng mới (mã mới, tháng đích) sau. postToSheetWithRetry xếp
+      // hàng đồng bộ nên thứ tự gọi ở đây là thứ tự gửi.
+      const pDelete = postToSheetWithRetry({ action: 'deleteTransaction', id: oldId, month: origMonth, year: origYear, sheetId });
+      sheetTx.action = 'addTransaction';
+      sheetTx.month = month;
+      sheetTx.year = year;
+      const pAdd = postToSheetWithRetry(sheetTx);
+      sheetPromise = Promise.all([pDelete, pAdd]).then(([a, b]) => a && b);
+    } else {
+      sheetPromise = postToSheetWithRetry(sheetTx);
+    }
+    sheetPromise.then(ok => {
         if (!ok && !quiet) {
             triggerHapticNotification('warning');
             showToast('Giao dịch đã lưu vào hệ thống, nhưng đồng bộ Google Sheet đang lỗi. Dữ liệu KHÔNG mất — vui lòng kiểm tra lại sau ít phút.', 'warning');
@@ -403,7 +653,11 @@ window.deleteTransaction = function(id, opts = {}) {
     'Xóa giao dịch',
     `Bạn có chắc chắn muốn xóa giao dịch #${escapeHTML(id)} này không?`,
     'Xóa',
-    async () => {
+    // Xóa vào CÙNG hàng đợi tuần tự với add/update: nếu một submitTx đang
+    // chạy dở (vd vừa thêm xong bấm xóa ngay), xóa phải chờ submit ghi
+    // xong mới chạy, và mục delete trong outbox Sheet cũng xếp sau mục
+    // add/update tương ứng — không còn cảnh xóa trước, ghi lại sau.
+    () => __enqueueTxMutation(async () => {
       let tx = null;
       const pools = opts.fromSearch
         ? [cachedSearchResults, cachedTransactions?.data, cachedChartData?.txs]
@@ -442,7 +696,7 @@ window.deleteTransaction = function(id, opts = {}) {
 
         if (tx) notifyTelegram('delete', tx);
 
-        postToSheetWithRetry({action: 'deleteTransaction', id, month: monthToUpdate, sheetId}).then(ok => {
+        postToSheetWithRetry({action: 'deleteTransaction', id, month: monthToUpdate, year: yearToUpdate, sheetId}).then(ok => {
             if (!ok) {
                 triggerHapticNotification('warning');
                 showToast('Đã xóa khỏi hệ thống, nhưng đồng bộ xóa trên Google Sheet đang lỗi. Vui lòng mở lại app kiểm tra sheet sau.', 'warning');
@@ -458,7 +712,7 @@ window.deleteTransaction = function(id, opts = {}) {
           "error"
         );
       }
-    }
+    })
   );
 };
 // ==========================================
@@ -868,18 +1122,17 @@ window.openIconPickerModal = function() {
                     await window.initCategories(true);
                     window.loadKeywords(false);
 
-                    fetch(proxyUrl + encodeURIComponent(apiUrl), {
-                        method: 'POST',
-                        body: JSON.stringify({
-                            action: 'saveCategory',
-                            oldCategory: oldCat,
-                            newCategory: newCat,
-                            icon: selectedIcon,
-                            keywords: newKws,
-                            finalKeywords: finalKeywords,
-                            sheetId: sheetId
-                        })
-                    }).catch(() => {});
+                    // Qua outbox bền như giao dịch: đóng app giữa chừng
+                    // không mất đồng bộ danh mục, thứ tự FIFO giữ nguyên.
+                    postToSheetWithRetry({
+                        action: 'saveCategory',
+                        oldCategory: oldCat,
+                        newCategory: newCat,
+                        icon: selectedIcon,
+                        keywords: newKws,
+                        finalKeywords: finalKeywords,
+                        sheetId: sheetId
+                    });
                 } catch(e) {
                     showToast('Lỗi lưu danh mục: ' + e.message, 'error');
                 } finally {
@@ -915,10 +1168,10 @@ window.openIconPickerModal = function() {
                         delete window.customCategoryIcons[cat];
                         delete window.categoryIconMap[cat];
 
-                        await fetch(proxyUrl + encodeURIComponent(apiUrl), {
-                            method: 'POST',
-                            body: JSON.stringify({ action: 'deleteCategory', category: cat, sheetId: sheetId })
-                        });
+                        // Qua outbox bền; Firebase đã xóa xong nên Sheet
+                        // lỗi chỉ cảnh báo, không báo "xóa thất bại" nữa.
+                        const sheetOk = await postToSheetWithRetry({ action: 'deleteCategory', category: cat, sheetId: sheetId });
+                        if (!sheetOk) showToast('Đã xóa danh mục, nhưng đồng bộ Google Sheet đang lỗi — sẽ tự gửi lại khi mở app.', 'warning');
 
                         showToast('Đã xóa danh mục thành công!', 'success');
                         closeIconPickerModal();

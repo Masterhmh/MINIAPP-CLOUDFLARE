@@ -565,18 +565,28 @@
     window.__navBoundsPromise = (async function () {
       var minKey = null, maxKey = null;
       try {
-        var yr = new Date().getFullYear();
-        await fetchYearData(yr);
-        for (var m = 1; m <= 12; m++) {
-          var arr = (window.monthDataCache && window.monthDataCache[yr + '_' + m]) || [];
-          arr.forEach(function (t) {
-            if (!t || !t.date) return;
-            var p = String(t.date).split('/');
-            if (p.length !== 3) return;
-            var k = parseInt(p[2], 10) * 10000 + parseInt(p[1], 10) * 100 + parseInt(p[0], 10);
-            if (minKey === null || k < minKey) minKey = k;
-            if (maxKey === null || k > maxKey) maxKey = k;
-          });
+        // v38: quét cả các năm trước (chuỗi liền kề, tối đa 12 năm, dừng ở
+        // năm trống đầu tiên sau khi đã thấy dữ liệu). Trước đây chỉ quét
+        // năm hiện tại nên đầu tháng 1 mũi tên lùi bị mờ — không về được
+        // tháng 12/tuần cuối năm trước dù có dữ liệu. fetchYearData có
+        // cache monthDataCache nên chỉ tốn request lần đầu.
+        var curY = new Date().getFullYear();
+        for (var yr = curY; yr >= curY - 11; yr--) {
+          await fetchYearData(yr);
+          var yearHas = false;
+          for (var m = 1; m <= 12; m++) {
+            var arr = (window.monthDataCache && window.monthDataCache[yr + '_' + m]) || [];
+            arr.forEach(function (t) {
+              if (!t || !t.date) return;
+              var p = String(t.date).split('/');
+              if (p.length !== 3) return;
+              yearHas = true;
+              var k = parseInt(p[2], 10) * 10000 + parseInt(p[1], 10) * 100 + parseInt(p[0], 10);
+              if (minKey === null || k < minKey) minKey = k;
+              if (maxKey === null || k > maxKey) maxKey = k;
+            });
+          }
+          if (!yearHas && minKey !== null) break;
         }
       } catch (e) {}
       return { minKey: minKey, maxKey: maxKey };
