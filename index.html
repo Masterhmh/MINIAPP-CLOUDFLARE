@@ -124,10 +124,9 @@
           <div id="insightStrip" class="insight-strip" style="display: none;" aria-live="polite"></div>
           <div id="budgetStrip" class="v38-strip" style="display: none;" aria-live="polite"></div>
 
-          <!-- v40 mục 8: một nút Xuất chọn định dạng (Excel/CSV/PDF), Ảnh tổng kết giữ nổi bật riêng -->
           <div class="field-group mb-3 flex-row-gap-10">
-            <button class="btn-soft m-0 flex-1 v40-export-main" id="exportMenuBtn" type="button"><i class="fas fa-file-export text-primary-color"></i> Xuất <small>Excel · CSV · PDF</small> <i class="fas fa-chevron-down v40-export-chev"></i></button>
-            <button class="btn-soft m-0 flex-1 v40-year-img-main" id="yearImageBtn" onclick="exportYearImage()" style="display: none;"><i class="fas fa-image"></i> Ảnh tổng kết năm</button>
+            <button class="btn-soft m-0 flex-1" id="exportMenuBtn" type="button"><i class="fas fa-file-export text-primary-color"></i> Xuất báo cáo <i class="fas fa-chevron-down" style="font-size:11px;opacity:.7"></i></button>
+            <button class="btn-soft m-0 flex-1" id="yearImageBtn" onclick="exportYearImage()" style="display: none;"><i class="fas fa-image text-primary-color"></i> Ảnh tổng kết năm</button>
           </div>
 
           <div id="calendarWidget">
@@ -649,7 +648,8 @@
       <div class="nav-spacer" aria-hidden="true"></div>
     </div>
     <button id="fabBtn" class="fab-btn" type="button" aria-label="Thêm / Menu"><i class="fas fa-plus"></i></button>
-    <!-- v40 mục 5: bỏ dòng thương hiệu dưới nút + -->
+    <!-- ROUND 3i: dòng thương hiệu thu nhỏ, đặt ngay dưới nút + (xem personal-compat.css §23) -->
+    <div class="nav-branding" aria-hidden="true">©masterhmh</div>
   </div>
 
   <!-- PERSONAL ROUND 4a: bong bóng nhập nhanh (port bản chính R54) — điểm
@@ -705,6 +705,6 @@
   <script src="app-init.js" defer></script>
   <script src="app-upgrade.js" defer></script>
   <script src="app-v38.js" defer></script>
-  <script src="app-v40.js" defer></script>
+  <script src="app-v41.js" defer></script>
 </body>
 </html>
