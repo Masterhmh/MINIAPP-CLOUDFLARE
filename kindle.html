@@ -5,81 +5,98 @@
 <meta http-equiv="refresh" content="3600">
 <title>HMH Lab — Kindle Dashboard</title>
 <style>
-*{box-sizing:border-box}body{font-family:Georgia,'Times New Roman',serif;background:#fff;color:#000;margin:0;padding:4vh 6vw;text-align:center}
-h1{font-size:26px;letter-spacing:.35em;margin:0 0 8px;font-weight:normal}
-hr{border:0;border-top:3px solid #000;margin:14px 0}
-.thin{border-top:1px solid #000}
-#clock{font-size:150px;font-weight:bold;line-height:1.05;letter-spacing:-2px}
-#date{font-size:36px;margin-top:4px}
-#lunar{font-size:28px;color:#222;margin-top:6px}
-.row{width:100%;border-collapse:collapse;margin:6px 0}
-.row td{width:50%;vertical-align:top;padding:8px 4px}
-.big{font-size:64px;font-weight:bold;line-height:1.1}
-.lab{font-size:22px;letter-spacing:.12em;text-transform:uppercase;color:#333}
-#temp{font-size:92px;font-weight:bold;line-height:1.05}
-#cond{font-size:32px}
-.det{font-size:26px;line-height:1.55;color:#111}
-.mut{font-size:20px;color:#555}
+*{box-sizing:border-box}body{font-family:Helvetica,Arial,sans-serif;background:#fff;color:#000;margin:0;padding:36px 56px}
+.head{display:flex;justify-content:space-between;align-items:flex-start}
+#thu{font-size:44px;font-weight:900;letter-spacing:.02em}
+#date{font-size:34px;color:#555;text-align:right;font-weight:600}
+hr{border:0;border-top:4px solid #000;margin:18px 0}
+#clock{font-size:215px;font-weight:900;line-height:1;text-align:center;letter-spacing:-4px}
+#lunar{font-size:34px;color:#555;text-align:center;margin:10px 0 26px;font-weight:600}
+.boxes{display:flex;gap:20px}
+.box{flex:1;padding:22px 30px;min-height:190px}
+.box.black{background:#000;color:#fff}
+.box.line{border:4px solid #000}
+.lab{font-size:27px;font-weight:900;letter-spacing:.06em;display:flex;align-items:center;gap:14px}
+.lab svg{width:40px;height:40px}
+.big{font-size:86px;font-weight:900;line-height:1.15}
+.sub{font-size:26px;font-weight:600;display:flex;align-items:center;gap:10px}
+.sub svg{width:38px;height:38px}
+h2{text-align:center;color:#555;font-size:27px;letter-spacing:.08em;margin:34px 0 8px}
+.days{display:flex}
+.day{flex:1;text-align:center;padding:8px 2px}
+.day+.day{border-left:2px solid #bbb}
+.day .d{font-size:30px;font-weight:900}
+.day .n{font-size:26px;color:#555;font-weight:600}
+.day svg{width:74px;height:74px;margin:6px 0}
+.day .t{font-size:27px;font-weight:900}
+.day .r{font-size:21px;color:#555;font-weight:600}
+.quote-rule{width:180px;border-top:4px solid #000;margin:36px auto 20px}
+#quote{font-family:Georgia,serif;font-style:italic;font-size:38px;text-align:center;line-height:1.35}
 </style></head><body>
-<h1>HMH LAB</h1><hr>
+<div class="head"><div id="thu"></div><div id="date"></div></div><hr>
 <div id="clock">--:--</div>
-<div id="date"></div>
 <div id="lunar"></div>
-<hr class="thin">
-<div class="lab">Hà Nội</div>
-<div id="temp">--°</div>
-<div id="cond">Đang tải thời tiết…</div>
-<div class="det" id="wdet"></div>
-<hr class="thin">
-<table class="row"><tr>
-<td><div class="big" id="uthg">--</div><div class="lab">ngày tới<br>Ultra Trail Hà Giang<br>12/03/2027</div></td>
-<td><div class="big" id="shopee">--</div><div class="lab">ngày tới hạn<br>Shopee Affiliate<br>31/01/2027</div></td>
-</tr></table>
-<hr>
-<div class="mut" id="upd">Tự cập nhật mỗi giờ · thời tiết mỗi 30 phút</div>
+<div class="boxes">
+<div class="box black"><div class="lab" id="lab-temp"></div><div class="big" id="temp">--°C</div><div class="sub" id="cond"></div></div>
+<div class="box line"><div class="lab" id="lab-hum"></div><div class="big" id="hum">--%</div><div class="sub" id="wind"></div></div>
+</div>
+<h2>DỰ BÁO 7 NGÀY · HÀ NỘI</h2>
+<div class="days" id="days"></div>
+<div class="quote-rule"></div>
+<div id="quote"></div>
 <script>
 function pad(n){return (n<10?'0':'')+n}
-/* Gio Viet Nam co dinh UTC+7, khong phu thuoc mui gio Kindle: cong 7h roi doc truong UTC */
 function vnNow(){return new Date(Date.now()+7*3600000)}
-/* Lich am Viet Nam (Ho Ngoc Duc), mui gio +7 */
-var PI=Math.PI;
-function INT(d){return Math.floor(d)}
+var PI=Math.PI;function INT(d){return Math.floor(d)}
 function jdFromDate(dd,mm,yy){var a=INT((14-mm)/12),y=yy+4800-a,m=mm+12*a-3;return dd+INT((153*m+2)/5)+365*y+INT(y/4)-INT(y/100)+INT(y/400)-32045}
-function jdToDate(jd){var a,b,c;if(jd>2299159){a=jd+32044;b=INT((4*a+3)/146097);c=a-INT(146097*b/4)}else{b=0;c=jd+32082}var d=INT((4*c+3)/1461),e=c-INT(1461*d/4),m=INT((5*e+2)/153),day=e-INT((153*m+2)/5)+1,month=m+3-12*INT(m/10),year=b*100+d-4800+INT(m/10);return[day,month,year]}
 function newMoon(k){var T=k/1236.85,T2=T*T,T3=T2*T,dr=PI/180;var Jd1=2415020.75933+29.53058868*k+0.0001178*T2-0.000000155*T3;var M=359.2242+29.10535608*k-0.0000333*T2-0.00000347*T3;var Mpr=306.0253+385.81691806*k+0.0107306*T2+0.00001236*T3;var F=21.2964+390.67050646*k-0.0016528*T2-0.00000239*T3;var C1=(0.1734-0.000393*T)*Math.sin(M*dr)+0.0021*Math.sin(2*dr*M)-0.4068*Math.sin(Mpr*dr)+0.0161*Math.sin(dr*2*Mpr)-0.0004*Math.sin(dr*3*Mpr)+0.0104*Math.sin(dr*2*F)-0.0051*Math.sin(dr*(M+Mpr))-0.0074*Math.sin(dr*(M-Mpr))+0.0004*Math.sin(dr*(2*F+M))-0.0004*Math.sin(dr*(2*F-M))-0.0006*Math.sin(dr*(2*F+Mpr))+0.0010*Math.sin(dr*(2*F-Mpr))+0.0005*Math.sin(dr*(2*Mpr+M));var deltat;if(T<-11)deltat=0.001+0.000839*T+0.0002261*T2-0.00000845*T3-0.000000081*T*T3;else deltat=-0.000278+0.000265*T+0.000262*T2;return Jd1+C1-deltat}
-function sunLong(jdn){var T=(jdn-2451545.5)/36525,T2=T*T,dr=PI/180;var M=357.52910+35999.05030*T-0.0001559*T2-0.00000048*T*T2;var L0=280.46645+36000.76983*T+0.0003032*T2;var DL=(1.914600-0.004817*T-0.000014*T2)*Math.sin(dr*M)+(0.019993-0.000101*T)*Math.sin(dr*2*M)+0.000290*Math.sin(dr*3*M);var L=L0+DL;L=L*dr;L=L-PI*2*INT(L/(PI*2));return L}
+function sunLong(jdn){var T=(jdn-2451545.5)/36525,T2=T*T,dr=PI/180;var M=357.52910+35999.05030*T-0.0001559*T2-0.00000048*T*T2;var L0=280.46645+36000.76983*T+0.0003032*T2;var DL=(1.914600-0.004817*T-0.000014*T2)*Math.sin(dr*M)+(0.019993-0.000101*T)*Math.sin(dr*2*M)+0.000290*Math.sin(dr*3*M);var L=(L0+DL)*dr;L=L-PI*2*INT(L/(PI*2));return L}
 function getNewMoonDay(k,tz){return INT(newMoon(k)+0.5+tz/24)}
 function getSunLongitude(dayNumber,tz){return INT(sunLong(dayNumber-0.5-tz/24)/PI*6)}
-function getLunarMonth11(yy,tz){var off=jdFromDate(31,12,yy)-2415021;var k=INT(off/29.530588853);var nm=getNewMoonDay(k,tz);var sunLong=getSunLongitude(nm,tz);if(sunLong>=9)nm=getNewMoonDay(k-1,tz);return nm}
+function getLunarMonth11(yy,tz){var off=jdFromDate(31,12,yy)-2415021;var k=INT(off/29.530588853);var nm=getNewMoonDay(k,tz);if(getSunLongitude(nm,tz)>=9)nm=getNewMoonDay(k-1,tz);return nm}
 function getLeapMonthOffset(a11,tz){var k=INT((a11-2415021.076998695)/29.530588853+0.5);var last=0,i=1,arc=getSunLongitude(getNewMoonDay(k+i,tz),tz);do{last=arc;i++;arc=getSunLongitude(getNewMoonDay(k+i,tz),tz)}while(arc!=last&&i<14);return i-1}
 function solar2lunar(dd,mm,yy){var tz=7;var dayNumber=jdFromDate(dd,mm,yy);var k=INT((dayNumber-2415021.076998695)/29.530588853);var monthStart=getNewMoonDay(k+1,tz);if(monthStart>dayNumber)monthStart=getNewMoonDay(k,tz);var a11=getLunarMonth11(yy,tz),b11=a11,lunarYear;if(a11>=monthStart){lunarYear=yy;a11=getLunarMonth11(yy-1,tz)}else{lunarYear=yy+1;b11=getLunarMonth11(yy+1,tz)}var lunarDay=dayNumber-monthStart+1;var diff=INT((monthStart-a11)/29);var lunarLeap=0,lunarMonth=diff+11;if(b11-a11>365){var leapMonthDiff=getLeapMonthOffset(a11,tz);if(diff>=leapMonthDiff){lunarMonth=diff+10;if(diff==leapMonthDiff)lunarLeap=1}}if(lunarMonth>12)lunarMonth=lunarMonth-12;if(lunarMonth>=11&&diff<4)lunarYear-=1;return[lunarDay,lunarMonth,lunarYear,lunarLeap]}
 var CAN=['Giáp','Ất','Bính','Đinh','Mậu','Kỷ','Canh','Tân','Nhâm','Quý'];
 var CHI=['Tý','Sửu','Dần','Mão','Thìn','Tỵ','Ngọ','Mùi','Thân','Dậu','Tuất','Hợi'];
-var THU=['Chủ nhật','Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy'];
-function daysTo(y,m,d,now){return Math.round((Date.UTC(y,m-1,d)-Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()))/864e5)}
-function tick(){var n=vnNow();document.getElementById('clock').innerHTML=pad(n.getUTCHours())+':'+pad(n.getUTCMinutes());
-document.getElementById('date').innerHTML=THU[n.getUTCDay()]+', '+pad(n.getUTCDate())+'/'+pad(n.getUTCMonth()+1)+'/'+n.getUTCFullYear();
+var THU=['CHỦ NHẬT','THỨ HAI','THỨ BA','THỨ TƯ','THỨ NĂM','THỨ SÁU','THỨ BẢY'];
+var THU_NGAN=['CN','T2','T3','T4','T5','T6','T7'];
+var QUOTES=["Có công mài sắt, có ngày nên kim", "Kiến tha lâu cũng đầy tổ", "Nước chảy đá mòn", "Chậm mà chắc", "Dục tốc bất đạt", "Thất bại là mẹ thành công", "Học ăn, học nói, học gói, học mở", "Đi một ngày đàng, học một sàng khôn", "Học thầy không tày học bạn", "Không thầy đố mày làm nên", "Tiên học lễ, hậu học văn", "Học, học nữa, học mãi", "Sách là người bạn tốt", "Uống nước nhớ nguồn", "Ăn quả nhớ kẻ trồng cây", "Công cha như núi Thái Sơn, nghĩa mẹ như nước trong nguồn chảy ra", "Anh em như thể tay chân", "Chị ngã em nâng", "Một giọt máu đào hơn ao nước lã", "Bầu ơi thương lấy bí cùng", "Lá lành đùm lá rách", "Thương người như thể thương thân", "Nhiễu điều phủ lấy giá gương, người trong một nước phải thương nhau cùng", "Đoàn kết là sức mạnh", "Một cây làm chẳng nên non, ba cây chụm lại nên hòn núi cao", "Hợp quần gây sức mạnh", "Thuận vợ thuận chồng, tát biển Đông cũng cạn", "Góp gió thành bão", "Tích tiểu thành đại", "Năng nhặt chặt bị", "Của bền tại người", "Ăn chắc mặc bền", "Khéo ăn thì no, khéo co thì ấm", "Liệu cơm gắp mắm", "Buôn tàu bán bè không bằng ăn dè hà tiện", "Một miếng khi đói bằng một gói khi no", "Đói cho sạch, rách cho thơm", "Giấy rách phải giữ lấy lề", "Tốt gỗ hơn tốt nước sơn", "Cái nết đánh chết cái đẹp", "Ở hiền gặp lành", "Gieo gió gặt bão", "Ác giả ác báo", "Tham thì thâm", "Được voi đòi tiên", "Đứng núi này trông núi nọ", "Cỏ bên kia đồi xanh hơn", "Biết người biết ta, trăm trận trăm thắng", "Lùi một bước, tiến ba bước", "Mềm nắn rắn buông", "Lạt mềm buộc chặt", "Dĩ hòa vi quý", "Một điều nhịn, chín điều lành", "Im lặng là vàng", "Lời nói chẳng mất tiền mua, lựa lời mà nói cho vừa lòng nhau", "Nói trước bước không qua", "Họa từ miệng mà ra", "Uốn lưỡi bảy lần trước khi nói", "Nói đi đôi với làm", "Hứa một phải giữ mười", "Quân tử nhất ngôn", "Một lần bất tín, vạn lần bất tin", "Giữ chữ tín hơn giữ vàng", "Thật thà là cha quỷ quái", "Cây ngay không sợ chết đứng", "Vàng thật không sợ lửa", "Đường dài mới biết ngựa hay", "Lửa thử vàng, gian nan thử sức", "Ngọc càng mài càng sáng", "Gần mực thì đen, gần đèn thì sáng", "Chọn bạn mà chơi", "Ở bầu thì tròn, ở ống thì dài", "Đi với bụt mặc áo cà sa, đi với ma mặc áo giấy", "Nhập gia tùy tục", "Đất lành chim đậu", "An cư lạc nghiệp", "Quê hương là chùm khế ngọt", "Cáo chết ba năm quay đầu về núi", "Lá rụng về cội", "Trâu ta ăn cỏ đồng ta", "Ta về ta tắm ao ta", "Mưa nắng là bệnh của trời", "Chuồn chuồn bay thấp thì mưa, bay cao thì nắng, bay vừa thì râm", "Trăng quầng thì hạn, trăng tán thì mưa", "Đêm tháng năm chưa nằm đã sáng, ngày tháng mười chưa cười đã tối", "Tháng bảy kiến bò, chỉ lo lại lụt", "Mau sao thì nắng, vắng sao thì mưa", "Ráng mỡ gà, có nhà thì giữ", "Cơn đằng đông vừa trông vừa chạy, cơn đằng nam vừa làm vừa chơi", "Nắng tốt dưa, mưa tốt lúa", "Nhất nước, nhì phân, tam cần, tứ giống", "Công cấy là công bỏ, công làm cỏ là công ăn", "Muốn ăn cá phải thả câu", "Muốn ăn quả phải trồng cây", "Gieo nhân nào gặt quả nấy", "Trồng cây nào ăn quả nấy", "Ăn cây nào rào cây nấy", "Chim khôn kêu tiếng rảnh rang, người khôn nói tiếng dịu dàng dễ nghe", "Khôn ngoan đối đáp người ngoài, gà cùng một mẹ chớ hoài đá nhau", "Bán anh em xa, mua láng giềng gần", "Hàng xóm tối lửa tắt đèn có nhau", "Bán họ hàng xa, mua láng giềng gần", "Xa mặt cách lòng", "Gần mặt mà cách lòng", "Yêu nhau lắm, cắn nhau đau", "Thương cho roi cho vọt, ghét cho ngọt cho bùi", "Con hơn cha là nhà có phúc", "Tre già măng mọc", "Sóng trước đổ đâu, sóng sau đổ đấy", "Hậu sinh khả úy", "Trẻ cậy cha, già cậy con", "Nuôi con mới biết lòng cha mẹ", "Cha mẹ sinh con, trời sinh tính", "Dạy con từ thuở còn thơ", "Uốn cây từ lúc còn non", "Bé không vin, cả gãy cành", "Măng không uốn, tre già nổ đốt", "Học khôn đến chết, học nết đến già", "Sống lâu mới biết đêm dài", "Đường không đi không đến, chuông không đánh không kêu", "Việc hôm nay chớ để ngày mai", "Thời gian là vàng", "Mất tiền còn kiếm lại được, mất thời gian không lấy lại được", "Cơ hội chỉ đến một lần", "Chớ thấy sóng cả mà ngã tay chèo", "Có chí thì nên", "Ý chí quyết định thành công", "Không có việc gì khó, chỉ sợ lòng không bền", "Đào núi và lấp biển, quyết chí ắt làm nên", "Thua keo này, bày keo khác", "Còn nước còn tát", "Chưa đến chợ đã lo hết tiền", "Lo bò trắng răng", "Đừng đếm cua trong lỗ", "Việc chưa xong, chớ vội mừng", "Mưu sự tại nhân, thành sự tại thiên", "Người tính không bằng trời tính", "Phòng bệnh hơn chữa bệnh", "Sức khỏe là vàng", "Ăn được ngủ được là tiên", "Một nụ cười bằng mười thang thuốc bổ", "Tâm an thân khỏe", "Biết đủ là giàu", "Biết dừng đúng lúc", "Tham lam là nguồn gốc của khổ đau", "Sống chậm lại, nghĩ khác đi, yêu thương nhiều hơn", "Hạnh phúc là cho đi", "Cho đi là còn mãi", "Sống là cho đâu chỉ nhận riêng mình", "Mỗi ngày một niềm vui", "Ngày mai trời lại sáng", "Sau cơn mưa trời lại sáng", "Hết cơn bĩ cực đến hồi thái lai", "Khổ tận cam lai", "Trong cái rủi có cái may", "Tái ông mất ngựa", "Phúc bất trùng lai, họa vô đơn chí", "Cẩn tắc vô áy náy", "Thận trọng không bao giờ thừa", "Sai một ly đi một dặm", "Một bước sa chân, ngàn năm ân hận", "Phòng còn hơn chống", "Mất bò mới lo làm chuồng", "Cháy nhà mới ra mặt chuột", "Nước đến chân mới nhảy", "Đừng để nước đến chân mới nhảy", "Chuẩn bị trước không bao giờ thiệt", "Biết lo xa, không ưu gần", "Lo xa thì khỏi lo gần", "Kế hoạch tốt là nửa thành công", "Làm việc có kế hoạch, thành công một nửa", "Đoàn kết, đoàn kết, đại đoàn kết", "Thành công, thành công, đại thành công", "Dân ta phải biết sử ta", "Cho tường gốc tích nước nhà Việt Nam", "Con Rồng cháu Tiên", "Bốn biển một nhà", "Non sông gấm vóc", "Đất nước là của nhân dân", "Không có gì quý hơn độc lập tự do", "Độc lập, tự do, hạnh phúc", "Cần kiệm liêm chính", "Chí công vô tư", "Cần, kiệm, liêm, chính", "Dĩ công vi thượng", "Việc nước trước việc nhà", "Trung với nước, hiếu với dân", "Vì nước quên thân, vì dân phục vụ"];
+/* Icon net dong bo voi ban anh man hinh khoa */
+function svg(inner){return '<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">'+inner+'</svg>'}
+var CLOUD='<path d="M24 78 a17 17 0 0 1 -2-33.8 A24 24 0 0 1 68 36 a16 16 0 0 1 8 42 Z" fill="white"/>';
+var SUN='<circle cx="50" cy="50" r="19"/><path d="M50 12v10M50 78v10M12 50h10M78 50h10M23 23l7 7M70 70l7 7M77 23l-7 7M30 70l-7 7"/>';
+function icon(code){
+ if(code===0)return svg(SUN);
+ if(code===1||code===2)return svg('<g transform="translate(-14,-16) scale(.72)">'+SUN+'</g><g transform="translate(12,16) scale(.88)">'+CLOUD+'</g>');
+ if(code===45||code===48)return svg('<g transform="translate(0,-14)">'+CLOUD+'</g><path d="M22 82h56M30 94h44"/>');
+ if(code>=95)return svg('<g transform="translate(0,-14)">'+CLOUD+'</g><path d="M56 62 L40 86h11 L44 100 L68 74H55 Z" fill="currentColor" stroke="none"/>');
+ if((code>=71&&code<=77)||code===85||code===86)return svg('<g transform="translate(0,-14)">'+CLOUD+'</g><path d="M28 78v14M21 82l14 7M35 82l-14 7M50 78v14M43 82l14 7M57 82l-14 7M72 78v14M65 82l14 7M79 82l-14 7"/>');
+ if(code>=51){var len=(code===65||code===67||code===82)?26:17;return svg('<g transform="translate(0,-14)">'+CLOUD+'</g><path d="M32 72l-6 '+len+'M52 72l-6 '+len+'M72 72l-6 '+len+'"/>');}
+ return svg(CLOUD);
+}
+document.getElementById('lab-temp').innerHTML=svg('<path d="M44 14a6 6 0 0 1 12 0v44a14 14 0 1 1-12 0Z"/><circle cx="50" cy="74" r="6" fill="currentColor"/><path d="M50 68V34"/>')+'NHIỆT ĐỘ';
+document.getElementById('lab-hum').innerHTML=svg('<path d="M50 8 C50 8 26 42 26 62 a24 24 0 0 0 48 0 C74 42 50 8 50 8Z"/><path d="M38 64a13 13 0 0 0 9 13"/>')+'ĐỘ ẨM';
+var COND={0:'Trời quang',1:'Ít mây',2:'Mây rải rác',3:'Nhiều mây',45:'Sương mù',48:'Sương mù',51:'Mưa phùn nhẹ',53:'Mưa phùn',55:'Mưa phùn dày',61:'Mưa nhỏ',63:'Mưa vừa',65:'Mưa to',66:'Mưa băng',67:'Mưa băng',71:'Tuyết nhẹ',73:'Tuyết',75:'Tuyết dày',80:'Mưa rào nhẹ',81:'Mưa rào',82:'Mưa rào to',95:'Giông',96:'Giông mưa đá',99:'Giông mưa đá'};
+function tick(){var n=vnNow();
+document.getElementById('clock').innerHTML=pad(n.getUTCHours())+':'+pad(n.getUTCMinutes());
+document.getElementById('thu').innerHTML=THU[n.getUTCDay()];
+document.getElementById('date').innerHTML=pad(n.getUTCDate())+' · '+pad(n.getUTCMonth()+1)+' · '+n.getUTCFullYear();
 var l=solar2lunar(n.getUTCDate(),n.getUTCMonth()+1,n.getUTCFullYear());
-var canchi=CAN[(l[2]+6)%10]+' '+CHI[(l[2]+8)%12];
-document.getElementById('lunar').innerHTML='Âm lịch: '+pad(l[0])+'/'+pad(l[1])+(l[3]?' (nhuận)':'')+'/'+l[2]+' · năm '+canchi;
-var u=daysTo(2027,3,12,n),s=daysTo(2027,1,31,n);
-document.getElementById('uthg').innerHTML=u>=0?u:'—';
-document.getElementById('shopee').innerHTML=s>=0?s:'—';}
-var COND={0:'Trời quang',1:'Ít mây',2:'Mây rải rác',3:'Nhiều mây',45:'Sương mù',48:'Sương mù',51:'Mưa phùn nhẹ',53:'Mưa phùn',55:'Mưa phùn dày',61:'Mưa nhỏ',63:'Mưa vừa',65:'Mưa to',80:'Mưa rào nhẹ',81:'Mưa rào',82:'Mưa rào to',95:'Giông',96:'Giông mưa đá',99:'Giông mưa đá'};
+document.getElementById('lunar').innerHTML='Âm lịch '+l[0]+' tháng '+l[1]+(l[3]?' nhuận':'')+' · Năm '+CAN[(l[2]+6)%10]+' '+CHI[(l[2]+8)%12];
+var epochDay=Math.floor(Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate())/864e5);
+document.getElementById('quote').innerHTML='“'+QUOTES[((epochDay%QUOTES.length)+QUOTES.length)%QUOTES.length]+'.”';}
 function xhr(url,cb,fb){var x=new XMLHttpRequest();x.open('GET',url,true);x.onreadystatechange=function(){if(x.readyState==4){var ok=false;if(x.status>=200&&x.status<300){try{var j=JSON.parse(x.responseText);if(!j.error){cb(j);ok=true}}catch(e){}}if(!ok&&fb)fb()}};x.send()}
 function weather(){
-xhr('https://api.open-meteo.com/v1/forecast?latitude=21.0285&longitude=105.8542&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=Asia%2FBangkok',function(d){
-var c=d.current,dy=d.daily;
+xhr('https://api.open-meteo.com/v1/forecast?latitude=21.0285&longitude=105.8542&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=Asia%2FBangkok',function(d){
+var c=d.current,dy=d.daily,n=vnNow();
 document.getElementById('temp').innerHTML=Math.round(c.temperature_2m)+'°C';
-document.getElementById('cond').innerHTML=COND[c.weather_code]||'—';
-document.getElementById('wdet').innerHTML='Cao '+Math.round(dy.temperature_2m_max[0])+'° · Thấp '+Math.round(dy.temperature_2m_min[0])+'° · Độ ẩm '+c.relative_humidity_2m+'%<br>Gió '+Math.round(c.wind_speed_10m)+' km/h · Mặt trời mọc '+dy.sunrise[0].slice(11,16)+' · lặn '+dy.sunset[0].slice(11,16)+'<span id="aqi"></span>';
-var n=vnNow();document.getElementById('upd').innerHTML='Cập nhật lúc '+pad(n.getUTCHours())+':'+pad(n.getUTCMinutes())+' giờ Việt Nam'+' · tự làm mới mỗi giờ';
-xhr('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=21.0285&longitude=105.8542&current=us_aqi&timezone=Asia%2FBangkok',function(a){var e=document.getElementById('aqi');if(e&&a.current)e.innerHTML='<br>AQI '+Math.round(a.current.us_aqi)});},
-function(){xhr('https://wttr.in/Hanoi?format=j1',function(d){var c=d.current_condition[0],dy=d.weather[0];
-document.getElementById('temp').innerHTML=c.temp_C+'°C';
-document.getElementById('cond').innerHTML=c.lang_vi?c.lang_vi[0].value:c.weatherDesc[0].value;
-document.getElementById('wdet').innerHTML='Cao '+dy.maxtempC+'° · Thấp '+dy.mintempC+'° · Độ ẩm '+c.humidity+'%<br>Gió '+c.windspeedKmph+' km/h';
-var n=vnNow();document.getElementById('upd').innerHTML='Cập nhật lúc '+pad(n.getUTCHours())+':'+pad(n.getUTCMinutes())+' giờ Việt Nam'+' · tự làm mới mỗi giờ';},
-function(){document.getElementById('cond').innerHTML='Chưa tải được thời tiết'});});}
+document.getElementById('cond').innerHTML=COND[c.weather_code]||'';
+document.getElementById('hum').innerHTML=Math.round(c.relative_humidity_2m)+'%';
+document.getElementById('wind').innerHTML=svg('<path d="M14 34h44a10 10 0 1 0-10-10M14 52h58a10 10 0 1 1-10 10M14 70h34"/>')+'Gió '+Math.round(c.wind_speed_10m)+' km/h';
+var h='';
+for(var i=0;i<7;i++){var dt=new Date(Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate()+i));
+h+='<div class="day"><div class="d">'+THU_NGAN[dt.getUTCDay()]+'</div><div class="n">'+pad(dt.getUTCDate())+'</div>'+icon(dy.weather_code[i])+'<div class="t">'+Math.round(dy.temperature_2m_max[i])+'°/'+Math.round(dy.temperature_2m_min[i])+'°</div><div class="r">Mưa '+(dy.precipitation_probability_max?dy.precipitation_probability_max[i]:0)+'%</div></div>';}
+document.getElementById('days').innerHTML=h;},
+function(){document.getElementById('cond').innerHTML='Chưa tải được thời tiết'});}
 tick();weather();setInterval(tick,20000);setInterval(weather,1800000);
 </script></body></html>
