@@ -40,7 +40,7 @@ h2{text-align:center;color:#555;font-size:23px;letter-spacing:.08em;margin:40px 
 <div class="box black"><div class="lab" id="lab-temp"></div><div class="big" id="temp">--°C</div><div class="sub" id="cond"></div></div>
 <div class="box line"><div class="lab" id="lab-hum"></div><div class="big" id="hum">--%</div><div class="sub" id="wind"></div></div>
 </div>
-<h2>DỰ BÁO 7 NGÀY · HÀ NỘI</h2>
+<h2 id="ftitle">DỰ BÁO 7 NGÀY · HÀ NỘI</h2>
 <div class="days" id="days"></div>
 <div class="quote-rule"></div>
 <div id="quote"></div>
@@ -87,7 +87,8 @@ var epochDay=Math.floor(Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate
 document.getElementById('quote').innerHTML='“'+QUOTES[((epochDay%QUOTES.length)+QUOTES.length)%QUOTES.length]+'.”';}
 function xhr(url,cb,fb){var x=new XMLHttpRequest();x.open('GET',url,true);x.onreadystatechange=function(){if(x.readyState==4){var ok=false;if(x.status>=200&&x.status<300){try{var j=JSON.parse(x.responseText);if(!j.error){cb(j);ok=true}}catch(e){}}if(!ok&&fb)fb()}};x.send()}
 function weather(){
-xhr('https://api.open-meteo.com/v1/forecast?latitude=21.0285&longitude=105.8542&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=Asia%2FBangkok',function(d){
+xhr('/api/kindle-weather',function(d){
+if(d.place)document.getElementById('ftitle').innerHTML='DỰ BÁO 7 NGÀY · '+d.place.toUpperCase();
 var c=d.current,dy=d.daily,n=vnNow();
 document.getElementById('temp').innerHTML=Math.round(c.temperature_2m)+'°C';
 document.getElementById('cond').innerHTML=COND[c.weather_code]||'';
