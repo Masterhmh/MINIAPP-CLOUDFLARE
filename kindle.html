@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="refresh" content="3600">
+<title>HMH Lab — Kindle Dashboard</title>
+<style>
+*{box-sizing:border-box}body{font-family:Georgia,'Times New Roman',serif;background:#fff;color:#000;margin:0;padding:4vh 6vw;text-align:center}
+h1{font-size:26px;letter-spacing:.35em;margin:0 0 8px;font-weight:normal}
+hr{border:0;border-top:3px solid #000;margin:14px 0}
+.thin{border-top:1px solid #000}
+#clock{font-size:150px;font-weight:bold;line-height:1.05;letter-spacing:-2px}
+#date{font-size:36px;margin-top:4px}
+#lunar{font-size:28px;color:#222;margin-top:6px}
+.row{width:100%;border-collapse:collapse;margin:6px 0}
+.row td{width:50%;vertical-align:top;padding:8px 4px}
+.big{font-size:64px;font-weight:bold;line-height:1.1}
+.lab{font-size:22px;letter-spacing:.12em;text-transform:uppercase;color:#333}
+#temp{font-size:92px;font-weight:bold;line-height:1.05}
+#cond{font-size:32px}
+.det{font-size:26px;line-height:1.55;color:#111}
+.mut{font-size:20px;color:#555}
+</style></head><body>
+<h1>HMH LAB</h1><hr>
+<div id="clock">--:--</div>
+<div id="date"></div>
+<div id="lunar"></div>
+<hr class="thin">
+<div class="lab">Hà Nội</div>
+<div id="temp">--°</div>
+<div id="cond">Đang tải thời tiết…</div>
+<div class="det" id="wdet"></div>
+<hr class="thin">
+<table class="row"><tr>
+<td><div class="big" id="uthg">--</div><div class="lab">ngày tới<br>Ultra Trail Hà Giang<br>12/03/2027</div></td>
+<td><div class="big" id="shopee">--</div><div class="lab">ngày tới hạn<br>Shopee Affiliate<br>31/01/2027</div></td>
+</tr></table>
+<hr>
+<div class="mut" id="upd">Tự cập nhật mỗi giờ · thời tiết mỗi 30 phút</div>
+<script>
+function pad(n){return (n<10?'0':'')+n}
+/* Lich am Viet Nam (Ho Ngoc Duc), mui gio +7 */
+var PI=Math.PI;
+function INT(d){return Math.floor(d)}
+function jdFromDate(dd,mm,yy){var a=INT((14-mm)/12),y=yy+4800-a,m=mm+12*a-3;return dd+INT((153*m+2)/5)+365*y+INT(y/4)-INT(y/100)+INT(y/400)-32045}
+function jdToDate(jd){var a,b,c;if(jd>2299159){a=jd+32044;b=INT((4*a+3)/146097);c=a-INT(146097*b/4)}else{b=0;c=jd+32082}var d=INT((4*c+3)/1461),e=c-INT(1461*d/4),m=INT((5*e+2)/153),day=e-INT((153*m+2)/5)+1,month=m+3-12*INT(m/10),year=b*100+d-4800+INT(m/10);return[day,month,year]}
+function newMoon(k){var T=k/1236.85,T2=T*T,T3=T2*T,dr=PI/180;var Jd1=2415020.75933+29.53058868*k+0.0001178*T2-0.000000155*T3;var M=359.2242+29.10535608*k-0.0000333*T2-0.00000347*T3;var Mpr=306.0253+385.81691806*k+0.0107306*T2+0.00001236*T3;var F=21.2964+390.67050646*k-0.0016528*T2-0.00000239*T3;var C1=(0.1734-0.000393*T)*Math.sin(M*dr)+0.0021*Math.sin(2*dr*M)-0.4068*Math.sin(Mpr*dr)+0.0161*Math.sin(dr*2*Mpr)-0.0004*Math.sin(dr*3*Mpr)+0.0104*Math.sin(dr*2*F)-0.0051*Math.sin(dr*(M+Mpr))-0.0074*Math.sin(dr*(M-Mpr))+0.0004*Math.sin(dr*(2*F+M))-0.0004*Math.sin(dr*(2*F-M))-0.0006*Math.sin(dr*(2*F+Mpr))+0.0010*Math.sin(dr*(2*F-Mpr))+0.0005*Math.sin(dr*(2*Mpr+M));var deltat;if(T<-11)deltat=0.001+0.000839*T+0.0002261*T2-0.00000845*T3-0.000000081*T*T3;else deltat=-0.000278+0.000265*T+0.000262*T2;return Jd1+C1-deltat}
+function sunLong(jdn){var T=(jdn-2451545.5)/36525,T2=T*T,dr=PI/180;var M=357.52910+35999.05030*T-0.0001559*T2-0.00000048*T*T2;var L0=280.46645+36000.76983*T+0.0003032*T2;var DL=(1.914600-0.004817*T-0.000014*T2)*Math.sin(dr*M)+(0.019993-0.000101*T)*Math.sin(dr*2*M)+0.000290*Math.sin(dr*3*M);var L=L0+DL;L=L*dr;L=L-PI*2*INT(L/(PI*2));return L}
+function getNewMoonDay(k,tz){return INT(newMoon(k)+0.5+tz/24)}
+function getSunLongitude(dayNumber,tz){return INT(sunLong(dayNumber-0.5-tz/24)/PI*6)}
+function getLunarMonth11(yy,tz){var off=jdFromDate(31,12,yy)-2415021;var k=INT(off/29.530588853);var nm=getNewMoonDay(k,tz);var sunLong=getSunLongitude(nm,tz);if(sunLong>=9)nm=getNewMoonDay(k-1,tz);return nm}
+function getLeapMonthOffset(a11,tz){var k=INT((a11-2415021.076998695)/29.530588853+0.5);var last=0,i=1,arc=getSunLongitude(getNewMoonDay(k+i,tz),tz);do{last=arc;i++;arc=getSunLongitude(getNewMoonDay(k+i,tz),tz)}while(arc!=last&&i<14);return i-1}
+function solar2lunar(dd,mm,yy){var tz=7;var dayNumber=jdFromDate(dd,mm,yy);var k=INT((dayNumber-2415021.076998695)/29.530588853);var monthStart=getNewMoonDay(k+1,tz);if(monthStart>dayNumber)monthStart=getNewMoonDay(k,tz);var a11=getLunarMonth11(yy,tz),b11=a11,lunarYear;if(a11>=monthStart){lunarYear=yy;a11=getLunarMonth11(yy-1,tz)}else{lunarYear=yy+1;b11=getLunarMonth11(yy+1,tz)}var lunarDay=dayNumber-monthStart+1;var diff=INT((monthStart-a11)/29);var lunarLeap=0,lunarMonth=diff+11;if(b11-a11>365){var leapMonthDiff=getLeapMonthOffset(a11,tz);if(diff>=leapMonthDiff){lunarMonth=diff+10;if(diff==leapMonthDiff)lunarLeap=1}}if(lunarMonth>12)lunarMonth=lunarMonth-12;if(lunarMonth>=11&&diff<4)lunarYear-=1;return[lunarDay,lunarMonth,lunarYear,lunarLeap]}
+var CAN=['Giáp','Ất','Bính','Đinh','Mậu','Kỷ','Canh','Tân','Nhâm','Quý'];
+var CHI=['Tý','Sửu','Dần','Mão','Thìn','Tỵ','Ngọ','Mùi','Thân','Dậu','Tuất','Hợi'];
+var THU=['Chủ nhật','Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy'];
+function daysTo(y,m,d,now){var t=new Date(now.getFullYear(),now.getMonth(),now.getDate());return Math.round((new Date(y,m-1,d)-t)/864e5)}
+function tick(){var n=new Date();document.getElementById('clock').innerHTML=pad(n.getHours())+':'+pad(n.getMinutes());
+document.getElementById('date').innerHTML=THU[n.getDay()]+', '+pad(n.getDate())+'/'+pad(n.getMonth()+1)+'/'+n.getFullYear();
+var l=solar2lunar(n.getDate(),n.getMonth()+1,n.getFullYear());
+var canchi=CAN[(l[2]+6)%10]+' '+CHI[(l[2]+8)%12];
+document.getElementById('lunar').innerHTML='Âm lịch: '+pad(l[0])+'/'+pad(l[1])+(l[3]?' (nhuận)':'')+'/'+l[2]+' · năm '+canchi;
+var u=daysTo(2027,3,12,n),s=daysTo(2027,1,31,n);
+document.getElementById('uthg').innerHTML=u>=0?u:'—';
+document.getElementById('shopee').innerHTML=s>=0?s:'—';}
+var COND={0:'Trời quang',1:'Ít mây',2:'Mây rải rác',3:'Nhiều mây',45:'Sương mù',48:'Sương mù',51:'Mưa phùn nhẹ',53:'Mưa phùn',55:'Mưa phùn dày',61:'Mưa nhỏ',63:'Mưa vừa',65:'Mưa to',80:'Mưa rào nhẹ',81:'Mưa rào',82:'Mưa rào to',95:'Giông',96:'Giông mưa đá',99:'Giông mưa đá'};
+function xhr(url,cb,fb){var x=new XMLHttpRequest();x.open('GET',url,true);x.onreadystatechange=function(){if(x.readyState==4){var ok=false;if(x.status>=200&&x.status<300){try{var j=JSON.parse(x.responseText);if(!j.error){cb(j);ok=true}}catch(e){}}if(!ok&&fb)fb()}};x.send()}
+function weather(){
+xhr('https://api.open-meteo.com/v1/forecast?latitude=21.0285&longitude=105.8542&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=Asia%2FBangkok',function(d){
+var c=d.current,dy=d.daily;
+document.getElementById('temp').innerHTML=Math.round(c.temperature_2m)+'°C';
+document.getElementById('cond').innerHTML=COND[c.weather_code]||'—';
+document.getElementById('wdet').innerHTML='Cao '+Math.round(dy.temperature_2m_max[0])+'° · Thấp '+Math.round(dy.temperature_2m_min[0])+'° · Độ ẩm '+c.relative_humidity_2m+'%<br>Gió '+Math.round(c.wind_speed_10m)+' km/h · Mặt trời mọc '+dy.sunrise[0].slice(11,16)+' · lặn '+dy.sunset[0].slice(11,16)+'<span id="aqi"></span>';
+var n=new Date();document.getElementById('upd').innerHTML='Cập nhật lúc '+pad(n.getHours())+':'+pad(n.getMinutes())+' · tự làm mới mỗi giờ';
+xhr('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=21.0285&longitude=105.8542&current=us_aqi&timezone=Asia%2FBangkok',function(a){var e=document.getElementById('aqi');if(e&&a.current)e.innerHTML='<br>AQI '+Math.round(a.current.us_aqi)});},
+function(){xhr('https://wttr.in/Hanoi?format=j1',function(d){var c=d.current_condition[0],dy=d.weather[0];
+document.getElementById('temp').innerHTML=c.temp_C+'°C';
+document.getElementById('cond').innerHTML=c.lang_vi?c.lang_vi[0].value:c.weatherDesc[0].value;
+document.getElementById('wdet').innerHTML='Cao '+dy.maxtempC+'° · Thấp '+dy.mintempC+'° · Độ ẩm '+c.humidity+'%<br>Gió '+c.windspeedKmph+' km/h';
+var n=new Date();document.getElementById('upd').innerHTML='Cập nhật lúc '+pad(n.getHours())+':'+pad(n.getMinutes())+' · tự làm mới mỗi giờ';},
+function(){document.getElementById('cond').innerHTML='Chưa tải được thời tiết'});});}
+tick();weather();setInterval(tick,20000);setInterval(weather,1800000);
+</script></body></html>
