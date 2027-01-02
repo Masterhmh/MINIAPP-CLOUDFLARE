@@ -1,4 +1,6 @@
-// Kindle dashboard PNG endpoint: GET /api/kindle-png?batt=82&wifi=3&charging=0
+// Kindle dashboard PNG endpoint: GET /api/kindle-png?batt=82&wifi=3&charging=0&bt=1
+// bt: 0=off, 1=on, 2=connected (from Kindle scriptlet lipc BTstate/BTconnectedDevName);
+// absent/invalid bt renders a grey dash, never a guessed state.
 // Weather location: auto from Cloudflare IP geolocation (request.cf, city-level,
 // coords rounded to 0.1 deg, never stored); override ?lat=&lon=&place=; fallback Hanoi.
 // Mau B Editorial, 1236x1648 grayscale (Paperwhite 11), no external libs.
@@ -145,6 +147,14 @@ function wifiIcon(c,cx,cy,s,level,v){
   }
   disc(c,cx,cy+s*0.42,s*0.09,(level>0?v:200));
 }
+function bluetoothIcon(c,cx,cy,s,v){
+  const lw=Math.max(4,s*0.11),hh=s*0.5,ww=s*0.34;
+  line(c,cx,cy-hh,cx,cy+hh,lw,v);
+  line(c,cx,cy-hh,cx+ww,cy-hh/2,lw,v);
+  line(c,cx+ww,cy-hh/2,cx-ww,cy+hh/2,lw,v);
+  line(c,cx,cy+hh,cx+ww,cy+hh/2,lw,v);
+  line(c,cx+ww,cy+hh/2,cx-ww,cy-hh/2,lw,v);
+}
 function batteryIcon(c,x,cy,w,h,pct,charging,v){
   const lw=5;
   rrect(c,x,cy-h/2,w,h,9,lw,v);
@@ -198,6 +208,8 @@ export async function onRequestGet(context){
   const batt=q.has('batt')?Math.min(100,Math.max(0,parseInt(q.get('batt'),10)||0)):null;
   const wifi=q.has('wifi')?Math.min(3,Math.max(0,parseInt(q.get('wifi'),10)||0)):null;
   const charging=q.get('charging')==='1';
+  const btRaw=q.has('bt')?parseInt(q.get('bt'),10):null;
+  const bt=(btRaw===0||btRaw===1||btRaw===2)?btRaw:null;
   // --- weather location: Kindle has no GPS, so use IP geolocation (city-level) ---
   const cf=(context&&context.request&&context.request.cf)||{};
   const CITY_VN={'Hanoi':'Hà Nội','Ha Noi':'Hà Nội','Ho Chi Minh City':'TP. Hồ Chí Minh','Saigon':'TP. Hồ Chí Minh','Da Nang':'Đà Nẵng','Hai Phong':'Hải Phòng','Can Tho':'Cần Thơ','Hue':'Huế','Nha Trang':'Nha Trang','Da Lat':'Đà Lạt','Lao Cai':'Lào Cai','Quang Ninh':'Quảng Ninh','Ha Long':'Hạ Long','Vung Tau':'Vũng Tàu','Quy Nhon':'Quy Nhơn','Buon Ma Thuot':'Buôn Ma Thuột','Pleiku':'Pleiku','Vinh':'Vinh','Thanh Hoa':'Thanh Hóa','Nam Dinh':'Nam Định','Thai Nguyen':'Thái Nguyên','Bac Ninh':'Bắc Ninh','Hai Duong':'Hải Dương','Hung Yen':'Hưng Yên','Phu Tho':'Phú Thọ','Ninh Binh':'Ninh Bình','Nghe An':'Nghệ An','Ha Tinh':'Hà Tĩnh','Quang Binh':'Quảng Bình','Quang Tri':'Quảng Trị','Quang Nam':'Quảng Nam','Quang Ngai':'Quảng Ngãi','Binh Dinh':'Bình Định','Phu Yen':'Phú Yên','Khanh Hoa':'Khánh Hòa','Ninh Thuan':'Ninh Thuận','Binh Thuan':'Bình Thuận','Kon Tum':'Kon Tum','Gia Lai':'Gia Lai','Dak Lak':'Đắk Lắk','Lam Dong':'Lâm Đồng','Dong Nai':'Đồng Nai','Binh Duong':'Bình Dương','Ba Ria - Vung Tau':'Bà Rịa - Vũng Tàu','Long An':'Long An','Tien Giang':'Tiền Giang','Ben Tre':'Bến Tre','Tra Vinh':'Trà Vinh','Vinh Long':'Vĩnh Long','Dong Thap':'Đồng Tháp','An Giang':'An Giang','Kien Giang':'Kiên Giang','Hau Giang':'Hậu Giang','Soc Trang':'Sóc Trăng','Bac Lieu':'Bạc Liêu','Ca Mau':'Cà Mau','Tay Ninh':'Tây Ninh','Binh Phuoc':'Bình Phước','Ha Giang':'Hà Giang','Cao Bang':'Cao Bằng','Bac Kan':'Bắc Kạn','Tuyen Quang':'Tuyên Quang','Lang Son':'Lạng Sơn','Yen Bai':'Yên Bái','Son La':'Sơn La','Dien Bien':'Điện Biên','Lai Chau':'Lai Châu','Hoa Binh':'Hòa Bình'};
@@ -254,22 +266,27 @@ export async function onRequestGet(context){
     }catch(e2){}
   }
   const c=makeCanvas(),cx=W/2,GRAY=95;
-  // header
-  drawText(c,FONTS.thu,THU[dow],MX,96,'left',0);
-  drawText(c,FONTS.date,pad(dd)+' · '+pad(mm)+' · '+yy,W-MX,96,'right',GRAY);
-  if(wifi!==null||batt!==null){
+  // header: left = weekday over date; right = Bluetooth / Wi-Fi / battery status
+  drawText(c,FONTS.thu,THU[dow],MX,92,'left',0);
+  drawText(c,FONTS.date,pad(dd)+' · '+pad(mm)+' · '+yy,MX,158,'left',GRAY);
+  {
+    const cy=112, base=128, OFF=175;
     let rx=W-MX;
-    if(batt!==null){
-      const t=batt+'%';
-      const tw=textWidth(FONTS.sub,t);
-      drawText(c,FONTS.sub,t,rx,158,'right',0);
-      batteryIcon(c,rx-tw-92,144,74,38,batt,charging,0);
-      rx=rx-tw-92-36;
-    }
-    if(wifi!==null){
-      wifiIcon(c,rx-30,120,58,wifi,0);
-      drawText(c,FONTS.sub,'Wi-Fi',rx-72,158,'right',0);
-    }
+    // battery (rightmost): icon + percent, dash when unknown
+    const bt2=batt!==null?batt+'%':'—';
+    const btw=textWidth(FONTS.sub,bt2);
+    drawText(c,FONTS.sub,bt2,rx,base,'right',batt!==null?0:OFF);
+    batteryIcon(c,rx-btw-92,cy,74,38,batt!==null?batt:0,charging,batt!==null?0:OFF);
+    rx=rx-btw-92-40;
+    // Wi-Fi arcs, grey when unknown/off
+    wifiIcon(c,rx-29,cy-14,58,wifi!==null?wifi:0,wifi!==null&&wifi>0?0:OFF);
+    rx=rx-58-40;
+    // Bluetooth: icon + state text; dash when scriptlet sent no real state
+    const bts=bt===2?'Đã nối':bt===1?'Bật':bt===0?'Tắt':'—';
+    const bcol=(bt===1||bt===2)?0:OFF;
+    const bsw=textWidth(FONTS.sub,bts);
+    drawText(c,FONTS.sub,bts,rx,base,'right',bcol);
+    bluetoothIcon(c,rx-bsw-34,cy,56,bcol);
   }
   rect(c,MX,192,W-2*MX,5,0);
   // clock + lunar
