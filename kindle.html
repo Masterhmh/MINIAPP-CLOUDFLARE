@@ -39,6 +39,8 @@ hr{border:0;border-top:3px solid #000;margin:14px 0}
 <div class="mut" id="upd">Tự cập nhật mỗi giờ · thời tiết mỗi 30 phút</div>
 <script>
 function pad(n){return (n<10?'0':'')+n}
+/* Gio Viet Nam co dinh UTC+7, khong phu thuoc mui gio Kindle: cong 7h roi doc truong UTC */
+function vnNow(){return new Date(Date.now()+7*3600000)}
 /* Lich am Viet Nam (Ho Ngoc Duc), mui gio +7 */
 var PI=Math.PI;
 function INT(d){return Math.floor(d)}
@@ -54,10 +56,10 @@ function solar2lunar(dd,mm,yy){var tz=7;var dayNumber=jdFromDate(dd,mm,yy);var k
 var CAN=['Giáp','Ất','Bính','Đinh','Mậu','Kỷ','Canh','Tân','Nhâm','Quý'];
 var CHI=['Tý','Sửu','Dần','Mão','Thìn','Tỵ','Ngọ','Mùi','Thân','Dậu','Tuất','Hợi'];
 var THU=['Chủ nhật','Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy'];
-function daysTo(y,m,d,now){var t=new Date(now.getFullYear(),now.getMonth(),now.getDate());return Math.round((new Date(y,m-1,d)-t)/864e5)}
-function tick(){var n=new Date();document.getElementById('clock').innerHTML=pad(n.getHours())+':'+pad(n.getMinutes());
-document.getElementById('date').innerHTML=THU[n.getDay()]+', '+pad(n.getDate())+'/'+pad(n.getMonth()+1)+'/'+n.getFullYear();
-var l=solar2lunar(n.getDate(),n.getMonth()+1,n.getFullYear());
+function daysTo(y,m,d,now){return Math.round((Date.UTC(y,m-1,d)-Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()))/864e5)}
+function tick(){var n=vnNow();document.getElementById('clock').innerHTML=pad(n.getUTCHours())+':'+pad(n.getUTCMinutes());
+document.getElementById('date').innerHTML=THU[n.getUTCDay()]+', '+pad(n.getUTCDate())+'/'+pad(n.getUTCMonth()+1)+'/'+n.getUTCFullYear();
+var l=solar2lunar(n.getUTCDate(),n.getUTCMonth()+1,n.getUTCFullYear());
 var canchi=CAN[(l[2]+6)%10]+' '+CHI[(l[2]+8)%12];
 document.getElementById('lunar').innerHTML='Âm lịch: '+pad(l[0])+'/'+pad(l[1])+(l[3]?' (nhuận)':'')+'/'+l[2]+' · năm '+canchi;
 var u=daysTo(2027,3,12,n),s=daysTo(2027,1,31,n);
@@ -71,13 +73,13 @@ var c=d.current,dy=d.daily;
 document.getElementById('temp').innerHTML=Math.round(c.temperature_2m)+'°C';
 document.getElementById('cond').innerHTML=COND[c.weather_code]||'—';
 document.getElementById('wdet').innerHTML='Cao '+Math.round(dy.temperature_2m_max[0])+'° · Thấp '+Math.round(dy.temperature_2m_min[0])+'° · Độ ẩm '+c.relative_humidity_2m+'%<br>Gió '+Math.round(c.wind_speed_10m)+' km/h · Mặt trời mọc '+dy.sunrise[0].slice(11,16)+' · lặn '+dy.sunset[0].slice(11,16)+'<span id="aqi"></span>';
-var n=new Date();document.getElementById('upd').innerHTML='Cập nhật lúc '+pad(n.getHours())+':'+pad(n.getMinutes())+' · tự làm mới mỗi giờ';
+var n=vnNow();document.getElementById('upd').innerHTML='Cập nhật lúc '+pad(n.getUTCHours())+':'+pad(n.getUTCMinutes())+' giờ Việt Nam'+' · tự làm mới mỗi giờ';
 xhr('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=21.0285&longitude=105.8542&current=us_aqi&timezone=Asia%2FBangkok',function(a){var e=document.getElementById('aqi');if(e&&a.current)e.innerHTML='<br>AQI '+Math.round(a.current.us_aqi)});},
 function(){xhr('https://wttr.in/Hanoi?format=j1',function(d){var c=d.current_condition[0],dy=d.weather[0];
 document.getElementById('temp').innerHTML=c.temp_C+'°C';
 document.getElementById('cond').innerHTML=c.lang_vi?c.lang_vi[0].value:c.weatherDesc[0].value;
 document.getElementById('wdet').innerHTML='Cao '+dy.maxtempC+'° · Thấp '+dy.mintempC+'° · Độ ẩm '+c.humidity+'%<br>Gió '+c.windspeedKmph+' km/h';
-var n=new Date();document.getElementById('upd').innerHTML='Cập nhật lúc '+pad(n.getHours())+':'+pad(n.getMinutes())+' · tự làm mới mỗi giờ';},
+var n=vnNow();document.getElementById('upd').innerHTML='Cập nhật lúc '+pad(n.getUTCHours())+':'+pad(n.getUTCMinutes())+' giờ Việt Nam'+' · tự làm mới mỗi giờ';},
 function(){document.getElementById('cond').innerHTML='Chưa tải được thời tiết'});});}
 tick();weather();setInterval(tick,20000);setInterval(weather,1800000);
 </script></body></html>
